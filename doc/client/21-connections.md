@@ -91,11 +91,14 @@ no transaction is active after it, and a refusal closes the connection.
 The statements a connection runs are on
 [Statements and Cursors](22-statements.md).
 
-`terminate` ends the session, its transaction as SESSION.COMMIT_AT_END
-says, a failing commit's failure given, a Notice or Status before it
-read past. It waits for the server to close at most the read timeout,
+`terminate` ends the session. A transaction open is rolled back first,
+ROLLBACK then Terminate, whatever SESSION.COMMIT_AT_END says, as a
+database API's close is expected to; a ROLLBACK refused is given as the
+failure, and the connection is kept, not ended, so nothing commits. A
+Notice or Status before the session's end is read past. It waits for the server to close at most the read timeout,
 else 60 seconds; on a stream opened with `boundedReads` false, as long
-as it must. `destroy` closes the connection at once. `Canceller.cancel`
+as it must. `destroy` closes the connection at once, telling the server nothing, so a
+transaction open ends as SESSION.COMMIT_AT_END says. `Canceller.cancel`
 sends the session's cancel key over a connection of its own, giving up
 after 10 seconds unless told; the statement fails with SQLCODE -920.
 The cancel key is never shown by a connection's or a canceller's

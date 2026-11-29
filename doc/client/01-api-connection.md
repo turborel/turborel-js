@@ -78,7 +78,8 @@ the same codes, and nothing is sent.
 
 A client runs one operation at a time, in the order asked, so concurrent
 calls of one client wait their turn. `close`, or `await using`, ends the
-connection once its operations are done. `connection` gives the
+connection once its operations are done, a transaction still open
+rolled back first, whatever SESSION.COMMIT_AT_END says. `connection` gives the
 low-level client beneath it, for what the standard interface has no
 place for: copies, pipelines, notices, settings told.
 

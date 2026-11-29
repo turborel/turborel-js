@@ -40,7 +40,8 @@ else waits for one to come back, at most `wait` milliseconds. Times are
 in milliseconds; `idleTimeout` and `maxLifetime` undefined for no limit.
 `release`, once, gives a connection back: past `maxLifetime`, closed;
 else `giveBack` resets it, and it is kept idle if fewer than `maxIdle`
-are, else closed. `close` closes the idle connections.
+are, else closed. A connection closed as it comes back has a
+transaction still open rolled back first, as `terminate` does. `close` closes the idle connections.
 
 `giveBack` puts a session back as it logged in: autocommit off; by the
 protocol's Reset where granted, then `more`; else, in one pipeline,

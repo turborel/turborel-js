@@ -21,6 +21,7 @@ class Fake {
   answers = true;
   resets = true;
   destroyed = false;
+  terminated = false;
   inTransaction = false;
   failsTerminate = false;
   readonly given: string[][] = [];
@@ -47,6 +48,7 @@ class Fake {
   }
 
   terminate(): Promise<void> {
+    this.terminated = true;
     return this.failsTerminate ? Promise.reject(connectionFailure('gone')) : Promise.resolve();
   }
 }
@@ -69,7 +71,7 @@ test("a pool's defaults", () => {
   );
 });
 
-/** Verifies: [CLIENT Pools] one idle past its timeout, or failing its check, closed as get meets it; one failing its reset, past its life or beyond max idle closed as it comes back; a failure to make one is get's. */
+/** Verifies: [CLIENT Pools] one idle past its timeout, or failing its check, closed as get meets it; one failing its reset, past its life or beyond max idle ended as it comes back, its transaction rolled back first; a failure to make one is get's. */
 test('a pool closes what it cannot hand out', async () => {
   const made: Fake[] = [];
   let failing = false;
@@ -86,7 +88,7 @@ test('a pool closes what it cannot hand out', async () => {
   await a.release();
   await b.release();
   assert.deepEqual(pool.counts, { made: 1, idle: 1 }, 'beyond max idle closed');
-  assert.equal(made[1]?.destroyed, true);
+  assert.deepEqual([made[1]?.terminated, made[1]?.destroyed], [true, false], 'ended, its transaction rolled back');
   assert.deepEqual(made[0]?.given, [['SET TIME ZONE LOCAL']]);
   await new Promise((resolve) => setTimeout(resolve, 40));
   const c = await pool.get();
@@ -95,7 +97,11 @@ test('a pool closes what it cannot hand out', async () => {
   assert.ok(fake !== undefined);
   fake.resets = false;
   await c.release();
-  assert.deepEqual([fake.destroyed, pool.counts.made], [true, 0], 'its reset failed');
+  assert.deepEqual(
+    [fake.terminated, pool.counts.made],
+    [true, 0],
+    'its reset failed: ended, its transaction rolled back',
+  );
   const d = await pool.get();
   await d.release();
   const checked = made[3];

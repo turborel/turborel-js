@@ -16,6 +16,7 @@ import { type Reply, decodeReply } from '../../src/codec/replies.js';
 import { type Request, encodeRequest } from '../../src/codec/requests.js';
 import { Uuid, Xml } from '../../src/codec/values.js';
 import * as cap from '../../src/session/capabilities.js';
+import { connect } from '../../src/api/client.js';
 import { connectTo } from '../../src/session/connect.js';
 import type { Outcome } from '../../src/session/statements.js';
 import { type Notice, Offer } from '../../src/session/told.js';
@@ -387,4 +388,30 @@ test('a query failing at its first batch has no columns', async (t) => {
   await conn.query('DROP TABLE ODD RESTRICT');
   await conn.query('COMMIT');
   await conn.terminate();
+});
+
+/** Verifies: [CLIENT Connecting] a connection closed with a transaction open rolls it back first, though SESSION.COMMIT_AT_END is ON: by terminate, by the standard API's close, and as `await using` disposes of a client; another session finds nothing of it committed. */
+test('closing rolls back a transaction open', async (t) => {
+  if (live(t) === undefined) return;
+  const owner = await ann();
+  await owner.query('CREATE TABLE KEPT (ID INTEGER)');
+  await owner.query('COMMIT');
+  assert.equal(owner.setting('SESSION.COMMIT_AT_END') ?? 'ON', 'ON');
+  const low = await ann();
+  await low.query('INSERT INTO KEPT VALUES (1)');
+  assert.equal(low.inTransaction, true);
+  await low.terminate();
+  const client = await connect(`turborel://ann@127.0.0.1:${String(PORT)}/?tls_mode=disable`);
+  await client.query('INSERT INTO KEPT VALUES (2)');
+  await client.close();
+  {
+    await using disposed = await connect(`turborel://ann@127.0.0.1:${String(PORT)}/?tls_mode=disable`);
+    await disposed.query('INSERT INTO KEPT VALUES (3)');
+  }
+  const counted = await owner.query('SELECT COUNT(*) FROM KEPT');
+  assert.ok(counted.kind === 'rows');
+  assert.deepEqual(counted.rows, [[0n]], 'nothing committed');
+  await owner.query('DROP TABLE KEPT RESTRICT');
+  await owner.query('COMMIT');
+  await owner.terminate();
 });

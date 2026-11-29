@@ -11,6 +11,7 @@ import { after, test } from 'node:test';
 import { Trust } from '../../src/auth/mechanism.js';
 import { writeFailure } from '../../src/codec/composite.js';
 import { REQUEST } from '../../src/codec/kinds.js';
+import { Reader } from '../../src/codec/reader.js';
 import { CANCEL_WITHIN, Canceller } from '../../src/session/cancel.js';
 import { connectTo } from '../../src/session/connect.js';
 import { Connection, TERMINATE_WITHIN } from '../../src/session/connection.js';
@@ -81,6 +82,45 @@ test('terminate with a failing commit', async () => {
     peer.end();
   });
   await assert.rejects((await connectTo(answering.target, 'ann', new Trust())).terminate(), isConnectionFailure);
+});
+
+/** Verifies: [CLIENT Connecting] closing a connection with a transaction open rolls it back first, ROLLBACK then Terminate, whatever SESSION.COMMIT_AT_END says; with none open, Terminate alone; a ROLLBACK refused leaves the connection kept and not ended. */
+test('terminate rolls back a transaction open', async () => {
+  const asked: string[] = [];
+  const s = await server(async (peer) => {
+    for (;;) {
+      const frame = await peer.frame();
+      if (frame.kind === REQUEST.TERMINATE) {
+        asked.push('terminate');
+        peer.end();
+        return;
+      }
+      const sql = new Reader(frame.body, 'request').string();
+      asked.push(sql);
+      if (sql === 'ROLLBACK' && asked.length > 3) {
+        peer.reply('E', (w) => {
+          writeFailure(w, new TurborelError(-910, 'TB910', 'refused', { active: true }));
+        });
+      } else peer.complete({ active: sql !== 'ROLLBACK' });
+    }
+  });
+  const open = await connectTo(s.target, 'ann', new Trust());
+  await open.query('INSERT INTO T VALUES (1)');
+  assert.equal(open.inTransaction, true);
+  await open.terminate();
+  assert.deepEqual(asked, ['INSERT INTO T VALUES (1)', 'ROLLBACK', 'terminate']);
+  asked.length = 0;
+  const idle = await connectTo(s.target, 'ann', new Trust());
+  await idle.terminate();
+  assert.deepEqual(asked, ['terminate'], 'none open, Terminate alone');
+  asked.length = 0;
+  const refused = await connectTo(s.target, 'ann', new Trust());
+  await refused.query('A');
+  await refused.query('B');
+  await refused.query('C');
+  await assert.rejects(refused.terminate(), isFailure(-910, 'TB910'));
+  assert.deepEqual([asked.at(-1), refused.isLost], ['ROLLBACK', false], 'not ended, so nothing commits');
+  refused.destroy();
 });
 
 /** Verifies: [CLIENT Connecting] a Notice and a Status before the Error that ends Terminate are read past, and the Error given. */

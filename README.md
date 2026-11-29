@@ -36,6 +36,9 @@ exports, connects by settings, a URI and their files to one of
 several servers, pipelines, pools and keeps named connections, and
 debugs the routines another connection's session runs; over it is the
 standard API.
+Closing a connection with a transaction open rolls it back first,
+whatever the server's SESSION.COMMIT_AT_END says, so a close never
+commits what the program did not.
 [CONFORMANCE.md](CONFORMANCE.md) shows what is done, row by
 row, and [TODO.md](TODO.md) what is open.
 

@@ -523,15 +523,18 @@ export class Link {
   }
 
   /**
-   * Ends the connection, once the server has ended its session as
-   * SESSION.COMMIT_AT_END says and closed it, a Notice or a Status before
-   * its Error read past: waiting at most the read timeout, else 60
-   * seconds, on a stream whose reads are bounded; on one opened unbounded,
-   * as a named pipe is, as long as it must, as its maker set it.
+   * Ends the connection: a transaction open rolled back first, whatever
+   * SESSION.COMMIT_AT_END says, as a database API's close is expected to;
+   * then Terminate, once the server has ended its session and closed it,
+   * a Notice or a Status before its Error read past: waiting at most the
+   * read timeout, else 60 seconds, on a stream whose reads are bounded;
+   * on one opened unbounded, as a named pipe is, as long as it must, as
+   * its maker set it.
    *
-   * @throws {@link TurborelError} the server's failure, as a commit that fails as the session ends; 08006 if it does not close in time
+   * @throws {@link TurborelError} the ROLLBACK's failure, the connection kept and not ended; the server's failure as the session ends; 08006 if it does not close in time, or the connection is lost
    */
   async terminate(): Promise<void> {
+    await this.#rolledBack();
     await this.#send({ kind: 'terminate' });
     const within = this.#boundedReads ? (this.#timeouts.read ?? TERMINATE_WITHIN) : undefined;
     const rest = await this.#stream.closed(this.#maxBody, within);
@@ -551,7 +554,19 @@ export class Link {
     }
   }
 
-  /** Closes the connection at once, telling the server nothing. */
+  /** Rolls back the transaction open, if one is, so the session's end commits nothing; a connection lost on the way is left to Terminate to tell. */
+  async #rolledBack(): Promise<void> {
+    if (!this.#active || this.#lost !== undefined || this.#copying) return;
+    try {
+      await this.#send({ kind: 'query', sql: 'ROLLBACK', ends: false, attributes: [], multi: false });
+      const reply = await this.receive();
+      if (reply.kind === 'error') throw this.#failed(reply.failure);
+    } catch (e) {
+      if (!this.isLost) throw e;
+    }
+  }
+
+  /** Closes the connection at once, telling the server nothing: a transaction open ends as SESSION.COMMIT_AT_END says, so `terminate` is the way to end one. */
   destroy(): void {
     this.#lostBy(connectionFailure('the connection was closed'));
   }
