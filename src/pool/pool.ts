@@ -260,7 +260,7 @@ export class Pool {
     if (kept && this.#idle.length < maxIdle) this.#idle.push({ connection: conn, made, since: Date.now() });
     else {
       // Ended, its transaction rolled back first, as given back or not.
-      await bounded(conn, () => conn.terminate()).catch(() => {
+      await bounded(conn, () => conn.end()).catch(() => {
         conn.destroy();
       });
       this.#made -= 1;

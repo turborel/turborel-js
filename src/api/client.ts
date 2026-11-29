@@ -119,9 +119,9 @@ export class Client {
    * A client of `connection`.
    *
    * @param connection - the connection
-   * @param onClose - what ends it: by default, Terminate
+   * @param onClose - what ends it: by default, the connection's end, a transaction open rolled back first
    */
-  constructor(connection: Connection, onClose: (conn: Connection) => Promise<void> = (c) => c.terminate()) {
+  constructor(connection: Connection, onClose: (conn: Connection) => Promise<void> = (c) => c.end()) {
     this.connection = connection;
     this.#onClose = onClose;
   }

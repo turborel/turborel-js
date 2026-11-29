@@ -47,7 +47,7 @@ class Fake {
     this.destroyed = true;
   }
 
-  terminate(): Promise<void> {
+  end(): Promise<void> {
     this.terminated = true;
     return this.failsTerminate ? Promise.reject(connectionFailure('gone')) : Promise.resolve();
   }

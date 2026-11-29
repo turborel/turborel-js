@@ -445,7 +445,7 @@ export class Agent {
     for (const [i, h] of this.#held.entries()) {
       if (!ended.includes(i)) kept.push(h);
       else if (
-        !(await h.connection.terminate().then(
+        !(await h.connection.end().then(
           () => true,
           () => false,
         ))
@@ -467,7 +467,7 @@ export class Agent {
     let first: TurborelError | undefined;
     for (const h of this.#held.splice(0)) {
       try {
-        await h.connection.terminate();
+        await h.connection.end();
       } catch (e) {
         first ??= e instanceof TurborelError ? e : exception('08006', String(e));
       }

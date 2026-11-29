@@ -111,11 +111,15 @@ told it, and `settings()` all of them.
 
 ## Ending
 
-`terminate()` ends the session, and waits for the server to close, at
-most the read timeout, else 60 seconds, any notice the server sends
-before it read past. A transaction still open is rolled back first,
-whatever SESSION.COMMIT_AT_END says, so closing a connection never
-commits what the program did not. `Canceller.of(conn)` gives what cancels the statement the
+`end()` ends the connection as a database API's close is expected to:
+a transaction still open is rolled back first, whatever
+SESSION.COMMIT_AT_END says, so ending a connection never commits what
+the program did not; `await using` ends one so. `terminate()` ends the
+session as SESSION.COMMIT_AT_END says, a transaction still open
+committed by default, and a commit that fails then given as the
+failure. Either waits for the server to close, at most the read
+timeout, else 60 seconds, any notice the server sends before it read
+past. `Canceller.of(conn)` gives what cancels the statement the
 connection runs, from elsewhere: `cancel()` reaches the server again,
 as the connection did, and the statement fails with SQLCODE -920
 (SQLSTATE TB920).

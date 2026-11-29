@@ -44,7 +44,8 @@ class Connection {
   ping(): Promise<void>; reset(): Promise<void>;
   changeUser(user: string, mechanism: Mechanism): Promise<void>;
   canceller(): Canceller | undefined;
-  terminate(): Promise<void>; destroy(): void;
+  terminate(): Promise<void>; end(): Promise<void>; destroy(): void;
+  [Symbol.asyncDispose](): Promise<void>;
 }
 
 class Canceller {
@@ -91,14 +92,20 @@ no transaction is active after it, and a refusal closes the connection.
 The statements a connection runs are on
 [Statements and Cursors](22-statements.md).
 
-`terminate` ends the session. A transaction open is rolled back first,
-ROLLBACK then Terminate, whatever SESSION.COMMIT_AT_END says, as a
-database API's close is expected to; a ROLLBACK refused is given as the
-failure, and the connection is kept, not ended, so nothing commits. A
-Notice or Status before the session's end is read past. It waits for the server to close at most the read timeout,
-else 60 seconds; on a stream opened with `boundedReads` false, as long
-as it must. `destroy` closes the connection at once, telling the server nothing, so a
-transaction open ends as SESSION.COMMIT_AT_END says. `Canceller.cancel`
+`terminate` ends the session as SESSION.COMMIT_AT_END says, a
+transaction open committed, ON by default, or rolled back, and a
+failing commit's failure given. `end`, and `await using` as it disposes
+of a connection, ends it as a database API's close is expected to: a
+transaction open rolled back first, ROLLBACK then Terminate, whatever
+COMMIT_AT_END says; a ROLLBACK refused is given as the failure, and the
+connection is kept, not ended, so nothing commits. The standard API's
+close, the SQL-agent and a pool's drops end a connection by `end`.
+Either reads past a Notice or Status before the session's end, and
+waits for the server to close at most the read timeout, else 60
+seconds; on a stream opened with `boundedReads` false, as long as it
+must. `destroy` closes the connection at once, telling the server
+nothing; the server rolls back a transaction open on a connection
+dropped so. `Canceller.cancel`
 sends the session's cancel key over a connection of its own, giving up
 after 10 seconds unless told; the statement fails with SQLCODE -920.
 The cancel key is never shown by a connection's or a canceller's

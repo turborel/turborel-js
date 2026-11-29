@@ -61,6 +61,25 @@ export class Connection extends Runner {
     return connection;
   }
 
+  /**
+   * Ends the connection as a database API's close is expected to: a
+   * transaction open rolled back first, whatever SESSION.COMMIT_AT_END
+   * says, then `terminate`. The standard API's close, `await using`, the
+   * SQL-agent and a pool's drops end a connection so; `terminate` alone
+   * keeps the session's end as COMMIT_AT_END says.
+   *
+   * @throws {@link TurborelError} the ROLLBACK's failure, the connection kept and not ended; as `terminate`
+   */
+  async end(): Promise<void> {
+    await this.rollBackOpen();
+    await this.terminate();
+  }
+
+  /** Ends the connection as `end` does, as `await using` disposes of it, unless it is lost. */
+  async [Symbol.asyncDispose](): Promise<void> {
+    if (!this.isLost) await this.end();
+  }
+
   /** @returns this connection's routine debugger, which drives the routines another connection's session runs, once the server granted `debugger` *(extension)* */
   get debugger(): Debugger {
     this.#debugger ??= new Debugger(this, this.told.events);

@@ -84,8 +84,8 @@ test('terminate with a failing commit', async () => {
   await assert.rejects((await connectTo(answering.target, 'ann', new Trust())).terminate(), isConnectionFailure);
 });
 
-/** Verifies: [CLIENT Connecting] closing a connection with a transaction open rolls it back first, ROLLBACK then Terminate, whatever SESSION.COMMIT_AT_END says; with none open, Terminate alone; a ROLLBACK refused leaves the connection kept and not ended. */
-test('terminate rolls back a transaction open', async () => {
+/** Verifies: [CLIENT Connecting] ending a connection with a transaction open rolls it back first, ROLLBACK then Terminate, whatever SESSION.COMMIT_AT_END says, by `end` and `await using`; with none open, Terminate alone; a ROLLBACK refused leaves the connection kept and not ended; `terminate` sends Terminate alone, the session's end as COMMIT_AT_END says. */
+test('end rolls back a transaction open, terminate does not', async () => {
   const asked: string[] = [];
   const s = await server(async (peer) => {
     for (;;) {
@@ -107,18 +107,29 @@ test('terminate rolls back a transaction open', async () => {
   const open = await connectTo(s.target, 'ann', new Trust());
   await open.query('INSERT INTO T VALUES (1)');
   assert.equal(open.inTransaction, true);
-  await open.terminate();
+  await open.end();
   assert.deepEqual(asked, ['INSERT INTO T VALUES (1)', 'ROLLBACK', 'terminate']);
   asked.length = 0;
+  {
+    await using disposed = await connectTo(s.target, 'ann', new Trust());
+    await disposed.query('INSERT INTO T VALUES (2)');
+  }
+  assert.deepEqual(asked, ['INSERT INTO T VALUES (2)', 'ROLLBACK', 'terminate'], 'as await using disposes of it');
+  asked.length = 0;
+  const kept = await connectTo(s.target, 'ann', new Trust());
+  await kept.query('INSERT INTO T VALUES (3)');
+  await kept.terminate();
+  assert.deepEqual(asked, ['INSERT INTO T VALUES (3)', 'terminate'], 'terminate, as COMMIT_AT_END says');
+  asked.length = 0;
   const idle = await connectTo(s.target, 'ann', new Trust());
-  await idle.terminate();
+  await idle.end();
   assert.deepEqual(asked, ['terminate'], 'none open, Terminate alone');
   asked.length = 0;
   const refused = await connectTo(s.target, 'ann', new Trust());
   await refused.query('A');
   await refused.query('B');
   await refused.query('C');
-  await assert.rejects(refused.terminate(), isFailure(-910, 'TB910'));
+  await assert.rejects(refused.end(), isFailure(-910, 'TB910'));
   assert.deepEqual([asked.at(-1), refused.isLost], ['ROLLBACK', false], 'not ended, so nothing commits');
   refused.destroy();
 });

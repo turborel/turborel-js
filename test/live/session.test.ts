@@ -390,7 +390,7 @@ test('a query failing at its first batch has no columns', async (t) => {
   await conn.terminate();
 });
 
-/** Verifies: [CLIENT Connecting] a connection closed with a transaction open rolls it back first, though SESSION.COMMIT_AT_END is ON: by terminate, by the standard API's close, and as `await using` disposes of a client; another session finds nothing of it committed. */
+/** Verifies: [CLIENT Connecting] a connection ended with a transaction open rolls it back first, though SESSION.COMMIT_AT_END is ON: by `end`, as `await using` disposes of it, by the standard API's close, and as `await using` disposes of a client; another session finds nothing of it committed; `terminate` ends the session as COMMIT_AT_END says, committing it. */
 test('closing rolls back a transaction open', async (t) => {
   if (live(t) === undefined) return;
   const owner = await ann();
@@ -400,7 +400,11 @@ test('closing rolls back a transaction open', async (t) => {
   const low = await ann();
   await low.query('INSERT INTO KEPT VALUES (1)');
   assert.equal(low.inTransaction, true);
-  await low.terminate();
+  await low.end();
+  {
+    await using disposedLow = await ann();
+    await disposedLow.query('INSERT INTO KEPT VALUES (4)');
+  }
   const client = await connect(`turborel://ann@127.0.0.1:${String(PORT)}/?tls_mode=disable`);
   await client.query('INSERT INTO KEPT VALUES (2)');
   await client.close();
@@ -411,6 +415,12 @@ test('closing rolls back a transaction open', async (t) => {
   const counted = await owner.query('SELECT COUNT(*) FROM KEPT');
   assert.ok(counted.kind === 'rows');
   assert.deepEqual(counted.rows, [[0n]], 'nothing committed');
+  const committing = await ann();
+  await committing.query('INSERT INTO KEPT VALUES (5)');
+  await committing.terminate();
+  const after = await owner.query('SELECT ID FROM KEPT');
+  assert.ok(after.kind === 'rows');
+  assert.deepEqual(after.rows, [[5n]], 'terminate commits, as COMMIT_AT_END says');
   await owner.query('DROP TABLE KEPT RESTRICT');
   await owner.query('COMMIT');
   await owner.terminate();
