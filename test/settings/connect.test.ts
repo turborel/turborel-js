@@ -1,6 +1,7 @@
 /**
  * Tests of connecting by settings against scripted servers on loopback:
- * `prefer` connecting again without TLS, the connect timeout, and a role
+ * `prefer` connecting again without TLS, a login refused with 08004 trying
+ * the next server, the connect timeout, and a role
  * read from INFORMATION_SCHEMA.REPLICAS where no status tells it
  * (RULES.md R-TEST-1).
  */
@@ -81,6 +82,32 @@ test('prefer connects again without TLS', async () => {
   await assert.rejects(
     settings(`turborel://ann@127.0.0.1:${String(port)}/?tls_mode=require`).connect(),
     isFailure(-919, '08006'),
+  );
+});
+
+/** Verifies: [CLIENT Several servers] a login refused with 08004, as of a database opened again meanwhile, is a refusal to connect again, not credentials refused: the next server is tried, and where none is kept the failure is 08001, not 28000. */
+test('a login refused with 08004 tries the next server', async () => {
+  const reopening = (socket: Socket): void => {
+    const peer = new Peer(socket);
+    void (async () => {
+      await peer.frame();
+      peer.error(new TurborelError(-919, '08004', 'the database was opened again: connect again'));
+      peer.end();
+    })().catch(() => undefined);
+  };
+  const busy = await listen(reopening);
+  const good = await listen((socket) => {
+    serve(socket);
+  });
+  const conn = await settings(
+    `turborel://ann@127.0.0.1:${String(busy)},127.0.0.1:${String(good)}/?tls_mode=disable`,
+  ).connect();
+  assert.equal(conn.authorization, 'ANN');
+  conn.destroy();
+  const other = await listen(reopening);
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(busy)},127.0.0.1:${String(other)}/?tls_mode=disable`).connect(),
+    isFailure(-919, '08001'),
   );
 });
 
