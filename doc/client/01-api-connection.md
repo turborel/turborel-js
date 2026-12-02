@@ -50,7 +50,8 @@ settings are ([Appendix C](../appendix/c-settings.md)), say, and gives a
 `Client`; `autocommit` among the options sets it on.
 
 `query` runs a statement; with `params`, its `?` take them in order, by a
-statement prepared for it and destroyed after. Its `Result` gives a
+statement prepared for it and destroyed after. With none, it runs as direct SQL, so
+statements the server refuses to prepare, as EXPLAIN, run too. Its `Result` gives a
 query's `rows` and `columns`, or another statement's `completion`, and
 `rowCount`, the rows the server counted, where it counts them. Each of
 its `columns`, as a prepared statement's and a cursor's, is the

@@ -37,6 +37,27 @@ async function withTable(table: string, count: number): Promise<Client> {
   return client;
 }
 
+/** Verifies: [CLIENT Running statements] EXPLAIN and EXPLAIN ANALYZE, of a query and of a data change, run through query with no parameters, as direct SQL, giving the plan's rows; an EXPLAIN prepared is refused with 42000, as the server refuses it. */
+test('EXPLAIN through query', async (t) => {
+  if (live(t) === undefined) return;
+  const client = await withTable('PLANNED', 3);
+  for (const sql of [
+    'EXPLAIN SELECT NAME FROM PLANNED WHERE ID = 2',
+    'EXPLAIN ANALYZE SELECT NAME FROM PLANNED WHERE ID = 2',
+    "EXPLAIN ANALYZE UPDATE PLANNED SET NAME = 'X' WHERE ID = 2",
+  ]) {
+    const plan = await client.query(sql);
+    assert.ok(plan.rows.length > 0, sql);
+    assert.ok(plan.columns.length > 0, sql);
+  }
+  await client.rollback();
+  await assert.rejects(client.prepare('EXPLAIN SELECT NAME FROM PLANNED'), isFailure(-102, '42000'));
+
+  await client.query('DROP TABLE PLANNED RESTRICT');
+  await client.commit();
+  await client.close();
+});
+
 /** Verifies: [DESIGN] D2 connect of a URI or options gives a connection; query with parameters; close and await using. */
 test('connect and query', async (t) => {
   if (live(t) === undefined) return;
