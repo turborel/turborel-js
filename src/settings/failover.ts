@@ -6,7 +6,9 @@
  * under `load_balance=random`, and each address a host's name resolves to
  * in turn, every step within the connect timeout. A server reached,
  * logged in to and of the role asked is kept; another is left and the
- * next tried. No server kept, the failure says why each was not.
+ * next tried. No server kept, the failure says why each was not. A
+ * refusal not to be retried, SQLSTATE 08T01, ends the connect at once
+ * with that failure, as the server gave it.
  *
  * @packageDocumentation
  */
@@ -33,6 +35,8 @@ import { type Target, isPlainTcp, local, open, openPreferring, overTls, tcp } fr
 const SQLCODE_CONNECTION = -919;
 /** SQLSTATE 08001, the client unable to connect. */
 const UNABLE_TO_CONNECT = '08001';
+/** SQLSTATE 08T01, a connection refused not to be made again: no other server is tried, and none again. */
+const REFUSED_FINAL = '08T01';
 /** The SQLSTATE class of a user refused. */
 const REFUSED_CLASS = '28';
 
@@ -238,7 +242,7 @@ export function noneKept(tried: readonly [string, TurborelError][]): TurborelErr
  *
  * @param settings - the settings
  * @returns the connection
- * @throws {@link TurborelError} the one server's failure, if there was one; else 08001, or 28000 where the last refused the user
+ * @throws {@link TurborelError} 08T01 as soon as a server refuses so, no other server tried; the one server's failure, if there was one; else 08001, or 28000 where the last refused the user
  */
 export async function connectBy(settings: Settings): Promise<Connection> {
   const hosts = [...settings.hosts];
@@ -255,7 +259,9 @@ export async function connectBy(settings: Settings): Promise<Connection> {
       try {
         return await attempt(settings, host, target);
       } catch (e) {
-        tried.push([at, e instanceof TurborelError ? e : connectionFailure(String(e), e)]);
+        const failure = e instanceof TurborelError ? e : connectionFailure(String(e), e);
+        if (failure.sqlstate === REFUSED_FINAL) throw failure;
+        tried.push([at, failure]);
       }
     }
   }

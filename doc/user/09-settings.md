@@ -105,7 +105,9 @@ connection. A name is tried at each address it resolves to, each step
 within the connect timeout. A server that cannot be reached, refuses the
 user, or is not of the role asked is passed for the next. With none
 kept, the failure names each address and why (SQLSTATE 08001; 28000 if
-the last refused the user).
+the last refused the user). A server's refusal not to be retried,
+SQLSTATE 08T01, ends the connect at once with the server's own message,
+no other server tried and none tried again, by a pool either.
 
 `target=read-write` keeps a server that takes changes: a server alone,
 or its group's primary. `target=read-only` keeps a replica that follows

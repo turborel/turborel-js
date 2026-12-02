@@ -117,6 +117,7 @@ display form.
 |---|---|---|
 | 28000 | -919 | A password or SCRAM over plain TCP, refused before connecting; credentials the server refused, as the connection is made or its user changed; a SCRAM exchange whose server did not prove itself, or not bound under `require` |
 | 08004 | -919 | The server refused the connection, as of a protocol version it does not speak, or a login while the database was opened again: connect again, as connecting by settings tries the next server |
+| 08T01 | -919 | The server refused the connection not to be retried, as before it read Hello or in reply to it; given with the server's message as sent, connecting by settings tries no other server, and a pool does not connect again |
 | 08006 | -919 | No connection made, in time; a TLS handshake that failed, as of a server no authority trusted vouches for; a wait that ran out; a reply longer than taken, or a frame malformed; a request of a capability not granted |
 | TB920 | -920 | The statement was cancelled |
 

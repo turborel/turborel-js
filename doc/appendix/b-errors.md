@@ -65,6 +65,7 @@ going on, its `active` saying whether its transaction is still active.
 |---|---|---|
 | 01T01 | none: a notice | Reset or ChangeUser rolled back the transaction that was active: a notice, of severity NOTICE |
 | 08004 | -919 | A login, or a change of user, refused while the database was opened again: connect again; no credential was refused, and connecting by settings tries the next server |
+| 08T01 | -919 | A connection refused not to be made again, as of a database held, before Hello is read or in reply to it; given as sent, never tried again, and connecting by settings tries no other server |
 | 08006 | -919 | A session of an earlier service of the server, as one begun before the database was opened again: the connection is lost; connect again |
 | TB920 | -920 | The statement was cancelled |
 | TBD01 | -910 | A debugger's request its target's state does not allow, as a resume of a target not paused; the session goes on *(extension)* |

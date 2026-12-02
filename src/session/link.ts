@@ -12,6 +12,7 @@
 
 import * as cap from './capabilities.js';
 import { capabilitiesOf, endsConnection } from './requests.js';
+import { refusalOr } from './refused.js';
 import type { Offer } from './told.js';
 import { type Notice, Told } from './told.js';
 import { compressFrames, received } from '../codec/compress.js';
@@ -96,7 +97,7 @@ export class Link {
   }
 
   /**
-   * Logs in over its stream as `user`, proved by `mechanism`, the stream destroyed if it fails.
+   * Logs in over its stream as `user`, proved by `mechanism`, the stream destroyed if it fails; Hello not written, the server's first frame read for its refusal.
    *
    * @param user - the user, read by the server as an identifier
    * @param mechanism - what proves the user
@@ -105,15 +106,19 @@ export class Link {
    */
   protected async begin(user: string, mechanism: Mechanism, offer: Offer): Promise<void> {
     try {
-      await this.#send({
-        kind: 'hello',
-        version: VERSION,
-        user,
-        mechanism: mechanism.name,
-        initial: mechanism.initial(),
-        capabilities: offer.capabilities,
-        attributes: offer.attributes,
-      });
+      try {
+        await this.#send({
+          kind: 'hello',
+          version: VERSION,
+          user,
+          mechanism: mechanism.name,
+          initial: mechanism.initial(),
+          capabilities: offer.capabilities,
+          attributes: offer.attributes,
+        });
+      } catch (e) {
+        throw await refusalOr(this.#stream, e, this.#wait());
+      }
       await this.#login(mechanism, offer);
     } catch (e) {
       this.#stream.destroy();
