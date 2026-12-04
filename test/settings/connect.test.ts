@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 
 import { REQUEST } from '../../src/codec/kinds.js';
 import { TurborelError } from '../../src/error.js';
-import { role } from '../../src/settings/failover.js';
+import { again, pause, role } from '../../src/settings/failover.js';
 import { Options } from '../../src/settings/options.js';
 import { Settings } from '../../src/settings/settings.js';
 import { Peer, scripted } from '../support/fake-server.js';
@@ -198,6 +198,64 @@ test('the default refused, saying how to go on', async () => {
   assert.equal(socket.target?.kind, 'local', 'no TLS, so no authority');
   socket.destroy();
   await local.close();
+});
+
+/**
+ * A server that refuses each login with 08T02, its database opened again, for its first `rounds` connections, then serves.
+ *
+ * @param rounds - the connections refused
+ * @returns its port, and how many connections it took
+ */
+async function reopening(rounds: number): Promise<[number, () => number]> {
+  let seen = 0;
+  const port = await listen((socket, n) => {
+    seen = n;
+    if (n > rounds) {
+      serve(socket);
+      return;
+    }
+    const peer = new Peer(socket);
+    void (async () => {
+      await peer.frame();
+      peer.error(new TurborelError(-919, '08T02', 'the database is opened again: a replica taking over'));
+      peer.end();
+    })().catch(() => undefined);
+  });
+  return [port, () => seen];
+}
+
+/** Verifies: [PROTOCOL Errors and notices] [CLIENT Several servers] a round refused with 08T02 is made again after a doubling wait until the server serves, within the connect timeout; with `connect_timeout=0` no round again, the 08T02 given; past the timeout, the 08T02 given. */
+test('a login refused with 08T02 is tried again', async () => {
+  const [port, seen] = await reopening(3);
+  const conn = await settings(
+    `turborel://ann@127.0.0.1:${String(port)}/?tls_mode=disable&connect_timeout=10`,
+  ).connect();
+  assert.equal(seen(), 4, 'three rounds refused, the fourth kept');
+  conn.destroy();
+  const [once, onceSeen] = await reopening(1);
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(once)}/?tls_mode=disable&connect_timeout=0`).connect(),
+    isFailure(-919, '08T02'),
+  );
+  assert.equal(onceSeen(), 1, 'no round again with no timeout');
+  const [always] = await reopening(1_000_000);
+  const began = Date.now();
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(always)}/?tls_mode=disable&connect_timeout=1`).connect(),
+    isFailure(-919, '08T02'),
+  );
+  assert.ok(Date.now() - began < 1500, 'within the timeout');
+});
+
+/** Verifies: [CLIENT Several servers] each wait is twice the one before, at least the round's time; a round is made again only for 08T02 and within the timeout, never with none. */
+test('the waits between rounds', () => {
+  const of = (state: string): [string, TurborelError] => ['a', new TurborelError(-919, state, 'refused')];
+  const reopened = [of('08004'), of('08T02')];
+  assert.equal(again(reopened, 1000, 1000, 3000), true);
+  assert.equal(again(reopened, 2000, 1000, 3000), false, 'the wait would end at the timeout');
+  assert.equal(again(reopened, 0, 0, undefined), false, 'no bound to keep');
+  for (const other of ['08004', '08T01', '08006']) assert.equal(again([of(other)], 0, 0, 1000), false, other);
+  assert.deepEqual([pause(0, 3), pause(3, 1), pause(6, 20)], [3, 6, 20]);
 });
 
 /** Verifies: [CLIENT Several servers] each step of connecting waits at most the connect timeout. */

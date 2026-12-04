@@ -68,6 +68,7 @@ going on, its `active` saying whether its transaction is still active.
 | 08006 | -919 | A session of an earlier service of the server, as one begun before the database was opened again: the connection is lost; connect again |
 | 01T03 | none: a notice | The user's default role was passed over as the session began, a notice of severity WARNING before Ready |
 | 08T01 | -919 | The connection refused while the database is held REFUSED: not to be retried, here or at another host |
+| 08T02 | -919 | A login refused while the database is opened again in place, as a replica's node starting, deposed or taking over: it passes once the database is open, and connecting by settings tries again within the connect timeout |
 | 0P000 | -104 | A role named at login, at ChangeUser or by Reset that is not granted; the connection closes |
 | TB920 | -920 | The statement was cancelled |
 | TBD01 | -910 | A debugger's request its target's state does not allow, as a resume of a target not paused; the session goes on *(extension)* |

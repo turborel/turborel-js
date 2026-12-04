@@ -68,7 +68,11 @@ binding SCRAM as `bindingFor` says: `channelBinding` where named, else
 compression, and the attribute `application` if `applicationName` is
 set, naming `database` and `role` where set. A server whose role is not
 `target` is left. A refusal of SQLSTATE 08T01, the database held
-REFUSED, is given at once, and no next host is tried. `present` holds a
+REFUSED, is given at once, and no next host is tried. A round of the
+hosts that kept none, one refusing with 08T02 as its database is opened
+again, is made again after a wait, each twice the one before and at
+least as long as the round took, all within `connectTimeout` from the
+first round; with no timeout, none again. `present` holds a
 client certificate chain and key in memory, in place of `tls_certificate`
 and `tls_key`, for the connections made after. `role` gives the role
 a connection's session sees: by its SERVER_READ_ONLY status, else by

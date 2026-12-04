@@ -37,6 +37,10 @@ const UNABLE_TO_CONNECT = '08001';
 const REFUSED_CLASS = '28';
 /** SQLSTATE 08T01: the connection refused while the database is held REFUSED, not to be retried. */
 const NOT_RETRIED = '08T01';
+/** SQLSTATE 08T02: a login refused while the database is opened again in place; it passes once open. */
+const REOPENING = '08T02';
+/** Each wait before a round made again is twice the one before. */
+const DOUBLED = 2;
 
 /** The multiplier and increment of the generator that orders hosts at random (Knuth's MMIX). */
 const MULTIPLIER = 6_364_136_223_846_793_005n;
@@ -238,13 +242,37 @@ export function noneKept(tried: readonly [string, TurborelError][]): TurborelErr
 }
 
 /**
- * A connection to the first server, of the hosts in the order the settings say, that can be reached, logs the user in and is of the role asked.
+ * A connection to the first server, of the hosts in the order the settings
+ * say, that can be reached, logs the user in and is of the role asked. A
+ * round of the hosts that kept none, one refusing with 08T02 as its
+ * database is opened again, is made again after a wait, as
+ * turborel-client's `failover/again.rs` makes it (`again`).
  *
  * @param settings - the settings
  * @returns the connection
- * @throws {@link TurborelError} the one server's failure, if there was one; else 08001, or 28000 where the last refused the user
+ * @throws {@link TurborelError} 08T01 as the server told it, no host after it tried; else the one server's failure, if there was one; else 08001, or 28000 where the last refused the user
  */
 export async function connectBy(settings: Settings): Promise<Connection> {
+  const began = Date.now();
+  let wait = 0;
+  for (;;) {
+    const round = Date.now();
+    const kept = await roundOf(settings);
+    if (!Array.isArray(kept)) return kept;
+    wait = pause(wait, Date.now() - round);
+    if (!again(kept, Date.now() - began, wait, settings.connectTimeout)) throw noneKept(kept);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+/**
+ * One round of the hosts, in the order the settings say.
+ *
+ * @param settings - the settings
+ * @returns a connection kept, or each failure in turn
+ * @throws {@link TurborelError} 08T01, not to be retried, or a failure of the settings' TLS
+ */
+async function roundOf(settings: Settings): Promise<Connection | [string, TurborelError][]> {
   const hosts = [...settings.hosts];
   if (settings.loadBalance === 'random') shuffle(hosts, seed());
   // A Unix socket or a named pipe uses no TLS, so TLS is made for a TCP host alone.
@@ -267,5 +295,37 @@ export async function connectBy(settings: Settings): Promise<Connection> {
       }
     }
   }
-  throw noneKept(tried);
+  return tried;
+}
+
+/**
+ * The wait before the next round: twice the one before, and at least as long as the round took.
+ *
+ * @param before - the wait before, in milliseconds; 0 before the first
+ * @param round - how long the round took
+ * @returns the wait
+ */
+export function pause(before: number, round: number): number {
+  return Math.max(before * DOUBLED, round);
+}
+
+/**
+ * Whether a round that kept none is made again: one of its hosts refused
+ * with 08T02, its database opened again, and the wait ends within the
+ * connect timeout from the first round; with no timeout, never.
+ *
+ * @param tried - each host and why it was not kept
+ * @param spent - the milliseconds since the first round began
+ * @param wait - the wait before the next
+ * @param limit - the connect timeout, undefined for none
+ * @returns true to make the round again
+ */
+export function again(
+  tried: readonly [string, TurborelError][],
+  spent: number,
+  wait: number,
+  limit: number | undefined,
+): boolean {
+  const within = limit !== undefined && spent + wait < limit;
+  return within && tried.some(([, f]) => f.sqlstate === REOPENING);
 }
