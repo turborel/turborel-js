@@ -66,9 +66,12 @@ begin TLS and for each step of the login, then without limit. Over TLS,
 mechanism to the connection's channel before the login. An offer's
 `ofDatabase` names the database the connection is of, and `withRole` the
 role its session sets as it begins. A notice before Ready, as 01T03 of
-a default role passed over, is kept as any notice. A refusal sent
-before Hello, as past the server's most connections, is read and given
-even where Hello cannot be written.
+a default role passed over, is kept as any notice. The server ends
+every connection after its last reply, and the driver reads up to the
+end of the stream before it takes the connection as gone, so an Error
+there is given, not 08006, though Hello could not be written, as past
+the server's most connections or in the clear to a server of TLS alone,
+or requests were pipelined behind it.
 
 `open` opens a socket to a target, TLS begun, within `ms`; `isPlainTcp`
 and `isTls` say how a target is reached. `Connection.open` logs in over a

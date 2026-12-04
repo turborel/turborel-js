@@ -26,7 +26,14 @@ import type { Target } from '../transport/target.js';
 export { capabilitiesOf, endsConnection } from './requests.js';
 export { CONNECT_WITHIN, DEFAULT_TIMEOUTS, TERMINATE_WITHIN, VERSION } from './opening.js';
 export type { OpenOptions, Timeouts } from './opening.js';
-import { DEFAULT_TIMEOUTS, type OpenOptions, TERMINATE_WITHIN, type Timeouts, VERSION } from './opening.js';
+import {
+  CONNECT_WITHIN,
+  DEFAULT_TIMEOUTS,
+  type OpenOptions,
+  TERMINATE_WITHIN,
+  type Timeouts,
+  VERSION,
+} from './opening.js';
 
 /** The SQLSTATE class of a warning. */
 const WARNING_CLASS = '01';
@@ -76,7 +83,8 @@ export class Link {
    */
   protected async begin(user: string, mechanism: Mechanism, offer: Offer): Promise<void> {
     try {
-      await this.#hello({
+      // A refusal before Hello, as in the clear to a server of TLS alone, is read as the write fails (`#lastWord`).
+      await this.#send({
         kind: 'hello',
         version: VERSION,
         user,
@@ -95,20 +103,27 @@ export class Link {
   }
 
   /**
-   * Sends Hello. A server may refuse a connection before Hello, with one
-   * Error, as past SERVER.MAX_CONNECTIONS, and close it; so where Hello
-   * cannot be written, the one frame the server sent is read, and its
-   * Error given.
+   * The failure a connection ended by: the server's last reply, if it was
+   * an Error, read up to the end of the stream; else `failure`. A server
+   * writes its last reply before it closes, so a write that fails, as of
+   * requests pipelined behind a refused one, still finds it
+   * (`[PROTOCOL The end of a connection]`).
    *
-   * @param hello - the Hello
+   * @param failure - why the write failed
+   * @returns the server's Error, or `failure`
    */
-  async #hello(hello: Request): Promise<void> {
-    try {
-      await this.#send(hello);
-    } catch (e) {
-      const frame = await this.#stream.next(this.#maxBody, this.#timeouts.connect).catch(() => undefined);
-      const reply = frame === undefined ? undefined : decodeReply(frame.kind, frame.body);
-      throw reply?.kind === 'error' ? reply.failure : e;
+  async #lastWord(failure: TurborelError): Promise<TurborelError> {
+    for (;;) {
+      const frame = await this.#stream
+        .next(this.#maxBody, this.#timeouts.connect ?? CONNECT_WITHIN)
+        .catch(() => undefined);
+      if (frame === undefined) return failure;
+      try {
+        const reply = decodeReply(frame.kind, frame.body);
+        if (reply.kind === 'error') return reply.failure;
+      } catch {
+        return failure;
+      }
     }
   }
 
@@ -222,7 +237,7 @@ export class Link {
     try {
       await this.#stream.write(bytes, this.#wait());
     } catch (e) {
-      throw this.#lostBy(e as TurborelError);
+      throw this.#lostBy(await this.#lastWord(e as TurborelError));
     }
   }
 

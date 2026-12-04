@@ -1,4 +1,4 @@
-# Copied unchanged from Turborel's main at 3a07189e, doc/client/05-protocol-frames.tsv (RULES.md D23).
+# Copied unchanged from Turborel's main at 3bcad7bf, doc/client/05-protocol-frames.tsv (RULES.md D23).
 # Sample frames of the Turborel native protocol, version 1, the only version, which Turborel 0.1.0 speaks (doc/client/05-protocol.md).
 # Made by the protocol crate's tests from its own encoders; do not edit by hand.
 # One frame a line, five fields apart by one tab each:

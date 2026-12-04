@@ -425,3 +425,68 @@ test('closing rolls back a transaction open', async (t) => {
   await owner.query('COMMIT');
   await owner.terminate();
 });
+
+/**
+ * A raw connection to the live server, logged in as ANN by trust, asking `capabilities`.
+ *
+ * @param capabilities - what it asks for
+ * @returns its frames
+ */
+async function rawLogin(capabilities: readonly string[]): Promise<FrameStream> {
+  const { socket } = await open(tcp('127.0.0.1', PORT), 5000);
+  const frames = new FrameStream(socket);
+  const hello: Request = {
+    kind: 'hello',
+    version: 1,
+    user: 'ann',
+    mechanism: 'trust',
+    initial: new Uint8Array(0),
+    capabilities,
+    attributes: [],
+  };
+  await frames.write(encodeRequest(hello), 5000);
+  for (;;) {
+    const frame = await frames.next(MAX_BODY, 5000);
+    if (decodeReply(frame.kind, frame.body).kind === 'ready') return frames;
+  }
+}
+
+/**
+ * The kinds of every reply up to the end of the stream.
+ *
+ * @param frames - the connection's frames
+ * @returns each reply's kind, and the last failure the server sent, if any
+ */
+async function toTheEnd(frames: FrameStream): Promise<[Reply['kind'][], string | undefined]> {
+  const kinds: Reply['kind'][] = [];
+  let failed: string | undefined;
+  for (;;) {
+    const frame = await frames.next(MAX_BODY, 5000).catch(() => undefined);
+    if (frame === undefined) return [kinds, failed];
+    const reply = decodeReply(frame.kind, frame.body);
+    kinds.push(reply.kind);
+    if (reply.kind === 'error') failed = reply.failure.sqlstate;
+  }
+}
+
+/** Verifies: [PROTOCOL The end of a connection] after Terminate, with requests pipelined behind it, the server's replies before it are read, then the end of the stream; a request that fails the connection, with requests pipelined behind it, gives its Error, read before the end. */
+test('the end of a connection, requests pipelined behind it', async (t) => {
+  if (live(t) === undefined) return;
+  const query = (sql: string): Request => ({ kind: 'query', sql, ends: true, attributes: [], multi: false });
+  const ending = await rawLogin([]);
+  const behind = [query('VALUES 1'), { kind: 'terminate' } as Request, query('VALUES 2'), query('VALUES 3')];
+  await ending.write(Buffer.concat(behind.map(encodeRequest)), 5000);
+  const [kinds, failed] = await toTheEnd(ending);
+  assert.deepEqual([kinds.at(-1), failed], ['complete', undefined], 'VALUES 1 answered, then the end');
+  ending.destroy();
+  const refused = await rawLogin([]);
+  const pipelined = [{ kind: 'ping' } as Request, query('VALUES 1'), query('VALUES 2')];
+  await refused.write(Buffer.concat(pipelined.map(encodeRequest)), 5000);
+  const [refusedKinds, refusal] = await toTheEnd(refused);
+  assert.deepEqual(
+    [refusedKinds, refusal],
+    [['error'], '08006'],
+    'Ping not granted fails the connection: its Error, then the end',
+  );
+  refused.destroy();
+});

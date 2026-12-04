@@ -25,6 +25,10 @@ let made = 0;
 
 /** The longest body a scripted server reads. */
 const MAX = 16_777_216;
+/** The most a closing server reads of what the client still sends: 64 KiB. */
+const CLOSE_AFTER = 65_536;
+/** The most a closing server waits for the client to close: a second. */
+const CLOSE_WITHIN = 1000;
 
 /** One client's connection, as a script sees it. */
 export class Peer {
@@ -124,9 +128,28 @@ export class Peer {
     });
   }
 
-  /** Closes the connection. */
+  /**
+   * Closes the connection as the server does after its last reply
+   * (`[PROTOCOL The end of a connection]`): its side shut down, then what
+   * the client still sends read and thrown away, until the client closes,
+   * 64 KiB are read or a second passes, then the socket closed.
+   */
   end(): void {
     this.socket.end();
+    let read = 0;
+    const close = (): void => {
+      this.socket.destroy();
+    };
+    const timer = setTimeout(close, CLOSE_WITHIN);
+    timer.unref();
+    this.socket.on('data', (chunk: Buffer) => {
+      read += chunk.byteLength;
+      if (read >= CLOSE_AFTER) close();
+    });
+    this.socket.once('close', () => {
+      clearTimeout(timer);
+    });
+    this.socket.resume();
   }
 }
 

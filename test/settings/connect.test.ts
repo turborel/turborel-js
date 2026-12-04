@@ -133,16 +133,25 @@ test('a login refused with 08T01 tries no next server', async () => {
   assert.equal(reached, 0, 'the next server never tried');
 });
 
-/** Verifies: [PROTOCOL Opening a connection] a refusal before Hello, one Error with no tail as past SERVER.MAX_CONNECTIONS, read and given though the Hello cannot be written. */
+/** Verifies: [PROTOCOL Opening a connection] [PROTOCOL The end of a connection] a refusal before Hello, one Error with no tail as past SERVER.MAX_CONNECTIONS or of a server of TLS alone to a client in the clear, read before the end of the stream and given though the Hello cannot be written. */
 test('a refusal before Hello is given', async () => {
   const full = await listen((socket) => {
     const peer = new Peer(socket);
     peer.error(new TurborelError(-919, '08004', 'the server serves its most connections'));
-    socket.destroySoon();
+    peer.end();
   });
   await assert.rejects(
     settings(`turborel://ann@127.0.0.1:${String(full)}/?tls_mode=disable`).connect(),
     isFailure(-919, '08004'),
+  );
+  const tlsAlone = await listen((socket) => {
+    const peer = new Peer(socket);
+    peer.error(new TurborelError(-919, '08004', 'this server takes TCP connections over TLS only'));
+    peer.end();
+  });
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(tlsAlone)}/?tls_mode=disable`).connect(),
+    (e: unknown) => e instanceof TurborelError && e.sqlstate === '08004' && e.message.includes('TLS only'),
   );
 });
 

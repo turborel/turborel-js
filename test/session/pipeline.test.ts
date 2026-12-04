@@ -44,6 +44,12 @@ async function server(granted: readonly string[] = [], lose = 'lose'): Promise<[
         peer.end();
         return;
       }
+      if (sql.includes('fatal')) {
+        // A request that fails the connection: its Error, then the end, the requests behind it unread.
+        peer.error(new TurborelError(-919, '08006', 'the session ends: its database closed'));
+        peer.end();
+        return;
+      }
       if (sql.includes('bad')) peer.error(new TurborelError(-201, '23000', 'refused', { active }));
       else {
         active = !(sql === 'COMMIT' || sql.startsWith('ROLLBACK') || frame.kind === REQUEST.DEALLOCATE);
@@ -95,6 +101,18 @@ test('a pipeline skips after a failure', async () => {
 test('a pipeline on a connection lost', async () => {
   const [conn] = await server();
   await assert.rejects(conn.pipeline().query('a').query('lose').query('c').run(), isConnectionFailure);
+  assert.equal(conn.isLost, true);
+});
+
+/** Verifies: [PROTOCOL The end of a connection] a request that fails the connection, with requests pipelined behind it, gives the server's Error, read before the end of the stream, not one of the driver's own. */
+test('a fatal Error with requests pipelined behind it', async () => {
+  const [conn] = await server();
+  const many = conn.pipeline().query('a').query('fatal');
+  for (let i = 0; i < 2000; i += 1) many.query(`behind ${String(i)} ${'x'.repeat(100)}`);
+  await assert.rejects(
+    many.run(),
+    (e: unknown) => e instanceof TurborelError && e.message === 'the session ends: its database closed',
+  );
   assert.equal(conn.isLost, true);
 });
 

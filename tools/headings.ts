@@ -1,13 +1,13 @@
 /**
  * The headings of Turborel's documents a citation may name (RULES.md D6),
- * copied from Turborel's main at 3a07189e, the commit CONFORMANCE.md
+ * copied from Turborel's main at 3bcad7bf, the commit CONFORMANCE.md
  * names: The Native Protocol, `doc/client/05-protocol.md`, and The Client
  * Library and Connection Settings, Pipelines and Pools,
  * `doc/client/03-library.md` and `doc/client/04-library-connections.md`.
  */
 
 /** The Turborel commit the headings are copied at. */
-export const TURBOREL_COMMIT = '3a07189e';
+export const TURBOREL_COMMIT = '3bcad7bf';
 
 /** The headings of The Native Protocol, in its order. */
 export const PROTOCOL_HEADINGS: readonly string[] = [
@@ -25,6 +25,7 @@ export const PROTOCOL_HEADINGS: readonly string[] = [
   'A refusal not to be retried',
   'Mechanisms',
   'Capabilities',
+  'The end of a connection',
   'Requests',
   "Hello 'H'",
   "Answer 'A'",
