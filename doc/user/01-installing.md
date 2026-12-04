@@ -39,7 +39,10 @@ const { TurborelError } = require('turborel');
 are, and gives a connection of the standard API. `query` runs a
 statement, its `?` taking the values given, and gives its rows; an exact
 number of scale 0 comes as a `bigint`. `await using` closes the
-connection at the end of its block.
+connection at the end of its block. A connection over TCP verifies the
+server's certificate by default, `tls_mode` `verify-full`, against the
+authority `tls_roots` names; the example names `tls_mode=disable`
+knowingly, for a server without TLS on the same machine.
 
 ```js
 import { connect } from 'turborel';

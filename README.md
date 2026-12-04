@@ -76,7 +76,8 @@ The standard API, as [Installing](doc/user/01-installing.md) shows it:
 ```js
 import { connect } from 'turborel';
 
-const conn = await connect('turborel://ann@db.example/?tls_mode=verify-full&tls_roots=/etc/turborel/ca.pem');
+// TLS verified by default (verify-full): tls_roots names the authority that signed the server's certificate.
+const conn = await connect('turborel://ann@db.example/?tls_roots=/etc/turborel/ca.pem');
 try {
   const { rows } = await conn.query('SELECT ID, NAME FROM STAFF WHERE ID < ? ORDER BY ID', [3n]);
   for (const [id, name] of rows) {

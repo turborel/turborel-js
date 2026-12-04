@@ -26,7 +26,9 @@ class Settings {
   readonly hosts: readonly Host[];
   readonly user: string;
   readonly tlsMode: 'disable' | 'prefer' | 'require' | 'verify-ca' | 'verify-full';
-  readonly channelBinding: 'disable' | 'prefer' | 'require';
+  readonly channelBinding: 'disable' | 'prefer' | 'require' | undefined;
+  bindingFor(overTls: boolean): 'disable' | 'prefer' | 'require';
+  bindingFor(overTls: boolean): 'disable' | 'prefer' | 'require';
   readonly applicationName: string | undefined;
   readonly connectTimeout: number | undefined;
   readonly passfile: string;
@@ -58,10 +60,11 @@ environment, then the defaults, and reads them. `passwordFor` gives the
 settings' password, else the password file's for a server.
 
 `connect` tries each host, in order or at random, each address its name
-resolves to, over TLS as `tlsMode` says, each step within
-`connectTimeout` milliseconds; it proves the user by SCRAM with a
-password, else by the certificate named, else by trust, binding SCRAM
-as `channelBinding` says, and asks for every capability but
+resolves to, over TLS as `tlsMode` says, `verify-full` unless named,
+each step within `connectTimeout` milliseconds; it proves the user by
+SCRAM with a password, else by the certificate named, else by trust,
+binding SCRAM as `bindingFor` says: `channelBinding` where named, else
+`require` over TLS that `verify-ca` or `verify-full` verifies, and asks for every capability but
 compression, and the attribute `application` if `applicationName` is
 set, naming `database` and `role` where set. A server whose role is not
 `target` is left. A refusal of SQLSTATE 08T01, the database held

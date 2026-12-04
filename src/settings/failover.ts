@@ -168,7 +168,7 @@ function proof(settings: Settings, host: Host, target: Target): Mechanism {
   const password = settings.passwordFor(host);
   const mechanism: Mechanism =
     password !== undefined
-      ? new Scram(password, { channelBinding: settings.channelBinding, cache: settings.keyCache })
+      ? new Scram(password, { channelBinding: settings.bindingFor(target.kind === 'tls'), cache: settings.keyCache })
       : settings.tls.certificate === undefined && settings.tls.identity === undefined
         ? new Trust()
         : new Certificate();
@@ -247,9 +247,11 @@ export function noneKept(tried: readonly [string, TurborelError][]): TurborelErr
 export async function connectBy(settings: Settings): Promise<Connection> {
   const hosts = [...settings.hosts];
   if (settings.loadBalance === 'random') shuffle(hosts, seed());
-  const tls = modeConfig(settings.tlsMode, settings.tls);
+  // A Unix socket or a named pipe uses no TLS, so TLS is made for a TCP host alone.
+  let tls: TlsConfig | undefined;
   const tried: [string, TurborelError][] = [];
   for (const host of hosts) {
+    if (host.kind === 'tcp') tls ??= modeConfig(settings.tlsMode, settings.tls);
     const usedTls = host.kind === 'tcp' ? tls : undefined;
     for (const [at, target] of await targets(host, usedTls, settings.tls.serverName)) {
       if (target instanceof TurborelError) {

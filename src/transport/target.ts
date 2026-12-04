@@ -106,12 +106,36 @@ async function connected(socket: Socket, event: string, ms: number | undefined, 
       resolve();
     });
     socket.once('error', (e: Error) => {
-      reject(connectionFailure(`${what}: ${e.message}`, e));
+      reject(connectionFailure(`${what}: ${e.message}${event === 'secureConnect' ? advice(e) : ''}`, e));
     });
   });
   await within(made, ms, 'connect', () => {
     socket.destroy();
   });
+}
+
+/** The codes of a server's certificate that does not verify, as Node.js's TLS names them. */
+const UNVERIFIED = /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)|ALTNAME|HOSTNAME/u;
+
+/**
+ * What a client whose handshake failed by `e` may do, so the first
+ * connection the default `verify-full` refuses says how to go on, as
+ * turborel-client's `tls::advice` says it: a certificate refused is
+ * trusted by naming its authority, or a weaker mode chosen knowingly; a
+ * server that ends the handshake unanswered offers no TLS.
+ *
+ * @param e - the handshake's failure
+ * @returns the advice, from `; `, or the empty string
+ */
+function advice(e: Error): string {
+  const code = (e as NodeJS.ErrnoException).code ?? '';
+  if (UNVERIFIED.test(code)) {
+    return "; the server's certificate does not verify: trust the authority that signed it by tls_roots, or choose a weaker tls_mode knowingly, as require, which encrypts without verifying";
+  }
+  if (code === 'ECONNRESET' || code === 'ERR_SSL_WRONG_VERSION_NUMBER' || /socket disconnected|EOF/u.test(e.message)) {
+    return "; the server offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP knowingly, by tls_mode disable or prefer";
+  }
+  return '';
 }
 
 /**

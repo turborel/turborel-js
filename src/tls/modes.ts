@@ -65,6 +65,11 @@ function identity(files: TlsFiles): ConnectionOptions {
  * @throws {@link TurborelError} 08006 if a file cannot be read, or `verify-ca` or `verify-full` trusts no authority
  */
 export function modeConfig(mode: TlsMode, files: TlsFiles): TlsConfig | undefined {
+  if ((mode === 'verify-ca' || mode === 'verify-full') && files.roots === undefined && !files.systemRoots) {
+    throw connectionFailure(
+      `no certificate authority is trusted, and tls_mode ${mode} verifies the server's certificate: name the PEM file of the authority that signed it by tls_roots, or trust the platform's by tls_system_roots, or choose a weaker tls_mode knowingly, as require, which encrypts without verifying, or disable, which is plain TCP`,
+    );
+  }
   const name = files.serverName === undefined ? {} : { serverName: files.serverName };
   switch (mode) {
     case 'disable':

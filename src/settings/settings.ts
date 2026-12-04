@@ -156,8 +156,8 @@ export class Settings {
   readonly #password: string | undefined;
   /** How TLS is used. */
   readonly tlsMode: TlsMode;
-  /** Whether SCRAM binds its channel. */
-  readonly channelBinding: ChannelBinding;
+  /** Whether SCRAM binds its channel, as `channel_binding` names it; none named, as `bindingFor` says. */
+  readonly channelBinding: ChannelBinding | undefined;
   /** The program's name, as it tells the server. */
   readonly applicationName: string | undefined;
   /** How long each step of connecting waits, in milliseconds; undefined for no limit. */
@@ -196,12 +196,12 @@ export class Settings {
     this.tlsMode = read(
       'tls_mode',
       (k, t) => word(k, t, ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'] as const),
-      'prefer',
+      'verify-full',
     );
-    this.channelBinding = read(
+    this.channelBinding = read<ChannelBinding | undefined>(
       'channel_binding',
       (k, t) => word(k, t, ['disable', 'prefer', 'require'] as const),
-      'prefer',
+      undefined,
     );
     this.applicationName = get('application_name');
     this.connectTimeout = read('connect_timeout', seconds, CONNECT_WITHIN);
@@ -223,6 +223,19 @@ export class Settings {
       ...(key === undefined ? {} : { key }),
       ...(serverName === undefined ? {} : { serverName }),
     };
+  }
+
+  /**
+   * How SCRAM binds its channel: as `channel_binding` names it; else
+   * `require` where it binds over TLS that `verify-ca` or `verify-full`
+   * verifies, and `prefer` otherwise, as turborel-client's `binding_for`.
+   *
+   * @param overTls - whether the connection is over TLS
+   * @returns the binding
+   */
+  bindingFor(overTls: boolean): ChannelBinding {
+    if (this.channelBinding !== undefined) return this.channelBinding;
+    return overTls && (this.tlsMode === 'verify-ca' || this.tlsMode === 'verify-full') ? 'require' : 'prefer';
   }
 
   /** @returns the files and choices its connections' TLS is made of, a certificate held in memory among them */

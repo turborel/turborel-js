@@ -115,7 +115,12 @@ test('settings are laid program, service, environment, default', () => {
   assert.equal(settings.tlsMode, 'verify-ca', 'the program over the service');
   assert.equal(settings.user, 'env-user', 'the environment where the service says nothing');
   assert.equal(settings.applicationName, undefined);
-  assert.equal(settings.channelBinding, 'prefer', 'the default');
+  assert.equal(settings.channelBinding, undefined, 'none named');
+  assert.deepEqual(
+    [settings.bindingFor(true), settings.bindingFor(false)],
+    ['require', 'prefer'],
+    'require over TLS verified',
+  );
   explicit.set('service', 'test');
   assert.deepEqual(
     Settings.resolveIn(explicit, env).hosts,
@@ -342,4 +347,19 @@ test('the TLS offered', () => {
   held.present('CHAIN', 'KEY');
   held.present('CHAIN2', 'KEY2');
   assert.deepEqual(held.tls.identity, { chain: 'CHAIN2', key: 'KEY2' });
+});
+
+/** Verifies: [CLIENT Where settings come from] `tls_mode` is `verify-full` unless named; `channel_binding`, none named, `require` for SCRAM over TLS that `verify-ca` or `verify-full` verifies and `prefer` else, a named one kept; TURBOREL_TLS_ROOTS names the authorities. */
+test('verify-full and channel binding by default', () => {
+  const resolved = (query: string, env: [string, string][] = []): Settings =>
+    Settings.resolveIn(Options.fromUri(`turborel://a@b/?${query}`), environment(env));
+  const plain = resolved('');
+  assert.deepEqual(
+    [plain.tlsMode, plain.bindingFor(true), plain.bindingFor(false)],
+    ['verify-full', 'require', 'prefer'],
+  );
+  assert.equal(resolved('tls_mode=require').bindingFor(true), 'prefer', 'TLS not verified');
+  assert.equal(resolved('channel_binding=disable').bindingFor(true), 'disable', 'as named');
+  assert.equal(resolved('', [['TURBOREL_TLS_ROOTS', '/ca.pem']]).tls.roots, '/ca.pem');
+  assert.ok(ENVIRONMENT.some(([name, key]) => name === 'TURBOREL_TLS_ROOTS' && key === 'tls_roots'));
 });

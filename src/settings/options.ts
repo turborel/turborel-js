@@ -69,6 +69,7 @@ export const ENVIRONMENT: readonly (readonly [string, Key])[] = [
   ['TURBOREL_USER', 'user'],
   ['TURBOREL_PASSWORD', 'password'],
   ['TURBOREL_TLS_MODE', 'tls_mode'],
+  ['TURBOREL_TLS_ROOTS', 'tls_roots'],
   ['TURBOREL_APPLICATION_NAME', 'application_name'],
   ['TURBOREL_CONNECT_TIMEOUT', 'connect_timeout'],
   ['TURBOREL_SERVICE', 'service'],

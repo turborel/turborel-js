@@ -15,7 +15,7 @@ import { TurborelError } from '../../src/error.js';
 import { role } from '../../src/settings/failover.js';
 import { Options } from '../../src/settings/options.js';
 import { Settings } from '../../src/settings/settings.js';
-import { Peer } from '../support/fake-server.js';
+import { Peer, scripted } from '../support/fake-server.js';
 import { isFailure } from '../support/failures.js';
 
 const servers: Server[] = [];
@@ -76,7 +76,7 @@ test('prefer connects again without TLS', async () => {
     if (n === 2) serve(socket);
     else socket.once('data', () => socket.destroy());
   });
-  const conn = await settings(`turborel://ann@127.0.0.1:${String(port)}`).connect();
+  const conn = await settings(`turborel://ann@127.0.0.1:${String(port)}/?tls_mode=prefer`).connect();
   assert.deepEqual([conn.authorization, conn.target?.kind], ['ANN', 'tcp']);
   conn.destroy();
   await assert.rejects(
@@ -175,6 +175,29 @@ test('Hello names a database and a role', async () => {
     [['01T03', 'WARNING']],
   );
   conn.destroy();
+});
+
+/** Verifies: [CLIENT TLS by mode] a server offering no TLS, met by the default `verify-full`, refused saying how to go on: offer TLS by SERVER.TLS, or connect over plain TCP knowingly; a Unix socket uses no TLS whatever the mode, so needs no authority. */
+test('the default refused, saying how to go on', async () => {
+  const port = await listen((socket) => {
+    socket.once('data', () => socket.destroy());
+  });
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(port)}/?tls_system_roots=true`).connect(),
+    (e: unknown) =>
+      /offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP knowingly/u.test(
+        (e as Error).message,
+      ),
+  );
+  const local = await scripted(async (peer) => {
+    await peer.frame();
+    peer.ready([]);
+  }, 'local');
+  assert.ok(local.target.kind === 'local');
+  const socket = await settings(`turborel://ann@${encodeURIComponent(local.target.path)}`).connect();
+  assert.equal(socket.target?.kind, 'local', 'no TLS, so no authority');
+  socket.destroy();
+  await local.close();
 });
 
 /** Verifies: [CLIENT Several servers] each step of connecting waits at most the connect timeout. */

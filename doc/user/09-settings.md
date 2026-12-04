@@ -117,8 +117,12 @@ session sees.
 
 ## TLS by mode
 
-`tls_mode` says how a connection over TCP uses TLS; a Unix socket or a
-named pipe uses none.
+`tls_mode` says how a connection over TCP uses TLS, `verify-full` unless
+named; a Unix socket or a named pipe uses none. A connection the default
+refuses says why and what to do: name the authority that signed the
+server's certificate by `tls_roots`, or TURBOREL_TLS_ROOTS, or choose a
+weaker mode knowingly, as `require`, which encrypts without verifying,
+or `disable`, which is plain TCP.
 
 | Mode | TLS | The server's certificate |
 |---|---|---|
@@ -143,7 +147,8 @@ it, as on OpenSSL 3.5 and later; elsewhere those are left out.
 connection carrying it: `prefer` where the connection has a binding,
 `disable` never, and `require` refuses, before any connection, settings
 whose mechanism binds nothing, or a connection not over TLS (SQLSTATE
-28000).
+28000). None named, it is `require` for SCRAM over TLS that `verify-ca`
+or `verify-full` verifies, and `prefer` otherwise.
 
 One SCRAM key cache, `keyCache`, serves every connection the same
 settings make, so a reconnection skips the slow derivation of its keys.

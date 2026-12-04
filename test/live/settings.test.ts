@@ -68,13 +68,16 @@ test('connecting by a URI', async (t) => {
   await secured.terminate();
 });
 
-/** Verifies: [CLIENT TLS by mode] `prefer` takes TLS where the server does; `disable` none, refusing a password in the clear; `verify-full` checks the name, `verify-ca` the authority alone; an authority not trusted is refused. */
+/** Verifies: [CLIENT TLS by mode] [CLIENT Where settings come from] `verify-full` by default, its authority named by `tls_roots`, SCRAM bound by default over the TLS it verifies; `prefer` takes TLS where the server does; `disable` none, refusing a password in the clear; `verify-full` checks the name, `verify-ca` the authority alone; an authority not trusted, or none, refused saying how to go on. */
 test('TLS by mode', async (t) => {
   const s = live(t);
   if (s === undefined) return;
   const ca = encodeURIComponent(s.pki.ca);
-  const preferred = await settings(`turborel://ann@${AT}`).connect();
-  assert.equal(preferred.target?.kind, 'tls', 'prefer, by default');
+  const verified = await settings(`turborel://bob:${USERS.bob}@localhost:${String(PORT)}/?tls_roots=${ca}`).connect();
+  assert.equal(verified.target?.kind, 'tls', 'verify-full, by default');
+  await verified.terminate();
+  const preferred = await settings(`turborel://ann@${AT}/?tls_mode=prefer`).connect();
+  assert.equal(preferred.target?.kind, 'tls', 'prefer');
   await preferred.terminate();
   const plain = await settings(`turborel://ann@${AT}/?tls_mode=disable`).connect();
   assert.equal(plain.target?.kind, 'tcp');
@@ -86,7 +89,11 @@ test('TLS by mode', async (t) => {
   assert.equal(full.target?.kind, 'tls');
   await full.terminate();
   const named = `turborel://ann@${AT}/?tls_roots=${ca}&server_name=wrong.example&tls_mode=`;
-  await assert.rejects(settings(`${named}verify-full`).connect(), /handshake/u, 'the name checked');
+  await assert.rejects(
+    settings(`${named}verify-full`).connect(),
+    /handshake.*trust the authority that signed it by tls_roots/u,
+    'the name checked',
+  );
   const any = await settings(`${named}verify-ca`).connect();
   assert.equal(any.target?.kind, 'tls', 'the name not checked');
   await any.terminate();
@@ -94,16 +101,21 @@ test('TLS by mode', async (t) => {
   const untrusted = `turborel://ann@${AT}/?tls_mode=verify-ca&tls_roots=${encodeURIComponent(other.ca)}`;
   await assert.rejects(settings(untrusted).connect(), /handshake/u);
   await assert.rejects(
-    settings(`turborel://ann@${AT}/?tls_mode=verify-full`).connect(),
-    isFailure(-919, '08006'),
-    'no authority',
+    settings(`turborel://ann@${AT}`).connect(),
+    (e: unknown) =>
+      isFailure(-919, '08006')(e) &&
+      (e as Error).message.includes('name the PEM file of the authority that signed it by tls_roots'),
+    'no authority, by default',
   );
 });
 
 /** Verifies: [CLIENT TLS by mode] `channel_binding=require` refuses before any connection settings whose mechanism binds nothing, and takes SCRAM over TLS. */
 test('channel binding required', async (t) => {
   if (live(t) === undefined) return;
-  await assert.rejects(settings(`turborel://ann@${AT}/?channel_binding=require`).connect(), isFailure(-919, '28000'));
+  await assert.rejects(
+    settings(`turborel://ann@${AT}/?channel_binding=require&tls_mode=require`).connect(),
+    isFailure(-919, '28000'),
+  );
   const bound = await settings(`turborel://bob:${USERS.bob}@${AT}/?channel_binding=require&tls_mode=require`).connect();
   assert.equal(bound.authorization, 'BOB');
   await bound.terminate();
