@@ -45,10 +45,13 @@ jobs:
           cache: npm
       - name: Install the development dependencies
         run: npm ci
-      - name: Take the nightly server
+      # The engine the live tests run on, named in the log: the nightly
+      # image's digest and the turborel commit it was built from.
+      - name: Engine image
         if: runner.os == 'Linux'
         run: |
-          docker pull "$NIGHTLY"
+          docker pull --quiet "$NIGHTLY"
+          docker inspect --format '{{index .RepoDigests 0}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$NIGHTLY"
           echo "TURBOREL_TEST_SERVER=docker:$NIGHTLY" >> "$GITHUB_ENV"
       - name: Every check
         timeout-minutes: 30
@@ -64,9 +67,11 @@ jobs:
           cache: npm
       - name: Install the development dependencies
         run: npm ci
-      - name: Take the nightly server
+      # The engine the live tests run on, named in the log.
+      - name: Engine image
         run: |
-          docker pull "$NIGHTLY"
+          docker pull --quiet "$NIGHTLY"
+          docker inspect --format '{{index .RepoDigests 0}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$NIGHTLY"
           echo "TURBOREL_TEST_SERVER=docker:$NIGHTLY" >> "$GITHUB_ENV"
       - name: Coverage, against its floor, the live tests among them
         run: npm run coverage
