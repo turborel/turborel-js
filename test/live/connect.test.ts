@@ -48,7 +48,7 @@ function secure(s: Live, options: object = {}): Target {
 test('a login by trust over TCP, and what the server tells', async (t) => {
   if (live(t) === undefined) return;
   const conn = await connectTo(TCP, 'ann', new Trust());
-  assert.deepEqual([conn.authorization, conn.server], ['ANN', 'turborel 0.0.0 (alpha)']);
+  assert.deepEqual([conn.authorization, conn.server], ['ANN', 'turborel 0.1.0']);
   assert.deepEqual(
     conn.granted,
     cap.ALL_CAPABILITIES.filter((c) => c !== cap.COMPRESSION),
@@ -109,7 +109,7 @@ test('SCRAM-SHA-256-PLUS over TLS', async (t) => {
   assert.equal(tls13.authorization, 'ANN');
   await tls13.terminate();
   const tls12 = await connectTo(
-    secure(s, { maxVersion: 'TLSv1.2' }),
+    secure(s, { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2' }),
     'ann',
     new Scram(USERS.ann, { channelBinding: 'require' }),
   );

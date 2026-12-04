@@ -30,7 +30,7 @@ const conn = await connectTo(tcp('127.0.0.1', 7422), 'ann', new Trust());
 console.log(conn.authorization, conn.server);
 console.log(conn.setting('SESSION.TIME_ZONE'), conn.granted.includes('ping'));
 await conn.terminate();
-// ANN turborel 0.0.0 (alpha)
+// ANN turborel 0.1.0
 // +00:00 true
 ```
 
@@ -56,7 +56,7 @@ const target = overTls('localhost', trusting('/etc/turborel/ca.pem'), 7422);
 const conn = await connectTo(target, 'ann', new Scram('pencil'));
 console.log(conn.authorization, conn.server);
 await conn.terminate();
-// ANN turborel 0.0.0 (alpha)
+// ANN turborel 0.1.0
 ```
 
 A password, or SCRAM, is never sent over plain TCP: `connectTo` refuses

@@ -45,6 +45,10 @@ export class Offer {
   readonly attributes: readonly Attribute[];
   /** The bytes, header included, of the shortest request sent compressed, once compression is granted. */
   readonly compressFrom: number;
+  /** The database the connection is of, Hello's tag 21; none, the server's default. */
+  readonly database: string | undefined;
+  /** The role the session sets as it begins, Hello's tag 22; none, the user's default role. */
+  readonly role: string | undefined;
 
   /**
    * An offer of these.
@@ -52,15 +56,43 @@ export class Offer {
    * @param capabilities - the capabilities asked for
    * @param attributes - the connection's attributes
    * @param compressFrom - the shortest request sent compressed
+   * @param named - the database and the role it names, if any
    */
   constructor(
     capabilities: readonly string[],
     attributes: readonly Attribute[] = [],
     compressFrom = DEFAULT_THRESHOLD,
+    named: { readonly database?: string | undefined; readonly role?: string | undefined } = {},
   ) {
     this.capabilities = capabilities;
     this.attributes = attributes;
     this.compressFrom = compressFrom;
+    [this.database, this.role] = [named.database, named.role];
+  }
+
+  /** @returns what it names, to carry to an offer made of it */
+  get #named(): { database: string | undefined; role: string | undefined } {
+    return { database: this.database, role: this.role };
+  }
+
+  /**
+   * It, naming the database the connection is of.
+   *
+   * @param name - the database, read as an identifier
+   * @returns the offer
+   */
+  ofDatabase(name: string): Offer {
+    return new Offer(this.capabilities, this.attributes, this.compressFrom, { ...this.#named, database: name });
+  }
+
+  /**
+   * It, naming the role the session sets as it begins, as SET ROLE of it would.
+   *
+   * @param name - the role, read as an identifier
+   * @returns the offer
+   */
+  withRole(name: string): Offer {
+    return new Offer(this.capabilities, this.attributes, this.compressFrom, { ...this.#named, role: name });
   }
 
   /** @returns every capability but compression, which costs time where the network is fast; no attributes */
@@ -78,7 +110,7 @@ export class Offer {
     const capabilities = this.capabilities.includes(COMPRESSION)
       ? this.capabilities
       : [...this.capabilities, COMPRESSION];
-    return new Offer(capabilities, this.attributes, this.compressFrom);
+    return new Offer(capabilities, this.attributes, this.compressFrom, this.#named);
   }
 
   /**
@@ -89,7 +121,7 @@ export class Offer {
    * @returns the offer
    */
   attribute(name: string, value: string): Offer {
-    return new Offer(this.capabilities, [...this.attributes, [name, value]], this.compressFrom);
+    return new Offer(this.capabilities, [...this.attributes, [name, value]], this.compressFrom, this.#named);
   }
 
   /**
@@ -99,7 +131,7 @@ export class Offer {
    * @returns the offer
    */
   compressingFrom(bytes: number): Offer {
-    return new Offer(this.capabilities, this.attributes, bytes);
+    return new Offer(this.capabilities, this.attributes, bytes, this.#named);
   }
 }
 

@@ -20,10 +20,13 @@ interface Frame {
   visible: boolean; at?: bigint; line?: number; column?: number;
   parameters: readonly Named[]; variables: readonly Named[]; cursors: readonly CursorShown[];
 }
-interface Paused { reason: 'breakpoint' | 'step'; breakpoint?: number; frames: readonly Frame[] }
+interface Paused {
+  number: bigint; reason: 'breakpoint' | 'step'; breakpoint?: number; failed?: string;
+  frames: readonly Frame[];
+}
 type DebugEvent =
   | { what: 'paused'; paused: Paused }
-  | { what: 'timedOut' | 'cancelled' | 'ended' };
+  | { what: 'timedOut' | 'canceled' | 'ended' };
 
 class Debugger {
   id(): Promise<bigint>;
@@ -35,7 +38,8 @@ class Debugger {
   breakpoints(): Promise<readonly Breakpoint[]>;
   wait(timeout?: number): Promise<DebugEvent | undefined>;
   stack(): Promise<Paused | undefined>;
-  resume(action?: ResumeAction): Promise<void>;
+  resume(pause: bigint, action?: ResumeAction): Promise<void>;
+  text(routine: { schema?: string; name: string }, kind?: RoutineKind): Promise<{ routine: TypeName; text: string }>;
   interrupt(): Promise<void>;
 }
 ```
@@ -65,7 +69,7 @@ by its specific name. `clear` clears the breakpoint of a number, and
 milliseconds, as long as it takes if none, or undefined if none came:
 a pause, at a breakpoint or the end of a step, with the call stack, the
 outermost frame first; a pause that went on by itself past
-DEBUGGER.PAUSE_TIMEOUT_MS; its statement cancelled while paused; or its
+DEBUGGER.PAUSE_TIMEOUT_MS; its statement canceled while paused; or its
 session ended, which detaches the debugger. The server sends an event
 only between the debugger's requests, and one that comes among a
 request's replies is kept for the next `wait`; it ends no request. A
@@ -79,19 +83,26 @@ frame of a statement run directly has no origin, and one the debugger
 may not see into is not visible and shows its origin alone. `stack`
 gives the target's pause again, if it is paused.
 
-`resume` lets the paused target go on: `into` its next statement in
-whatever frame, `over` to the next of this frame or one it returns to,
-`out` to the next of the frame it returns to, or `continue`, the
-default, to a breakpoint. `interrupt` pauses the running target at its
-next statement.
+A pause is numbered from 1. A breakpoint's condition is judged by the
+target where it is hit, and nothing pauses where it is false; one that
+cannot be judged pauses with `failed`, its error's text.
+
+`resume` lets the target go on from the pause of a number, as its event
+or `stack` gives it: `into` its next statement in whatever frame, `over`
+to the next of this frame or one it returns to, `out` to the next of the
+frame it returns to, or `continue`, the default, to a breakpoint. A
+resume of another pause, or a second of one, is refused. `interrupt`
+pauses the running target at its next statement. `text` gives a
+routine's or trigger's specific name and its definition's whole text,
+which a breakpoint's line and a frame's place count in.
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 08003 | -919 | `attach` of an ID of no connection served, or one this user may not see |
-| 42000 | -104 | A breakpoint in a routine this user neither owns nor holds DEBUG on |
-| TBD01 | -910 | An action the target's state does not allow: `resume` of a target not paused, a second `attach`, or any but `id` and `attach` of a debugger attached to none |
+| 42000 | -104 | A breakpoint in, or the text of, a routine this user neither owns nor holds DEBUG on |
+| TBD01 | -910 | An action the target's state does not allow: `resume` of a target not paused at that pause, or resumed from it already, a second `attach`, or any but `id` and `attach` of a debugger attached to none |
 | 08006 | -919 | `debugger` not granted, refused before it is sent, the connection kept; the connection lost |
 
 After each but a connection lost, the session goes on.
@@ -117,7 +128,7 @@ const event = await conn.debugger.wait(10_000);
 const frame = event.paused.frames.at(-1);
 console.log(event.what, event.paused.breakpoint === set.number, frame.line);
 console.log([...frame.parameters, ...frame.variables].map((n) => `${n.name} ${n.value}`));
-await conn.debugger.resume();
+await conn.debugger.resume(event.paused.number);
 console.log((await ran).rows);
 await conn.debugger.detach();
 await conn.terminate();

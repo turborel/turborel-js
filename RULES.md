@@ -46,7 +46,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D2 | The language's standard API, over a low-level client of turborel-client's features |
 | D3 | The runtime minimum follows the ecosystem's own support |
 | D4 | One command runs every check, before each commit and in CI on three platforms |
-| D5 | The version is the Turborel release's: 0.0.0 in the alpha, speaking protocol 1 |
+| D5 | The version is the Turborel release's; the alpha is 0.0.0, made for Turborel 0.1.0, speaking protocol 1 |
 | D6 | Tests and code cite Turborel's documents by their headings |
 | D7 | A coverage floor, enforced in CI, that only rises |
 | D8 | Where these rules depart from JavaScript's conventions |
@@ -381,13 +381,14 @@ tool, `tools/check.ts`, and runs every test on `node:test` (D15).
 `release.yml` runs only by hand (D5), and the live tests against the
 nightly image come with milestone M2.
 
-#### D5. The version is the Turborel release's: 0.0.0 in the alpha, speaking protocol 1
+#### D5. The version is the Turborel release's; the alpha is 0.0.0, made for Turborel 0.1.0, speaking protocol 1
 
 The driver has no version scheme of its own. Its version is the number
 of the Turborel release it is made for, the same as the server's: a
 Turborel release and each driver's release for it share the number,
 **MAJOR.MINOR.PATCH**, as Turborel's VERSIONING.md numbers it. The alpha
-is 0.0.0, as Turborel's is, and speaks protocol version 1.
+stays 0.0.0 until the drivers' first release; it is made for Turborel
+0.1.0 and speaks protocol version 1.
 
 The number is written once, in `package.json`'s `version`. Nothing is
 published, and no release is tagged, until every Turborel driver is
@@ -401,8 +402,8 @@ heading of the section that says it, as printed:
 - `[PROTOCOL <heading>]`, a heading of The Native Protocol,
   `doc/client/05-protocol.md`, as `[PROTOCOL Frames]`;
 - `[CLIENT <heading>]`, a heading of The Client Library,
-  `doc/client/02-library.md`, or of Settings, Pipelines and Pools,
-  `doc/client/02-library-connections.md`, which share no heading, as
+  `doc/client/03-library.md`, or of Connection Settings, Pipelines and Pools,
+  `doc/client/04-library-connections.md`, as
   `[CLIENT Pipelines]`;
 - `[DESIGN] D<n>`, a decision of this file;
 - `[TOOL] R-<id>`, a rule the checks tool holds, for the tool's own
@@ -765,7 +766,7 @@ written as a reader runs them, one after another, from an empty schema.
 `[PROTOCOL Sample frames]` keeps a file of sample frames beside the
 page, `doc/client/05-protocol-frames.tsv`. The driver's tests read a
 copy of it, `test/fixtures/05-protocol-frames.tsv`, taken unchanged at
-Turborel's main at 45cb0d7f, which its first line, a comment, names
+Turborel's main at 3a07189e, which its first line, a comment, names
 (`test/codec/frames.test.ts`). Every server frame is decoded and told in
 words as its meaning says it (`test/codec/frames-table.ts`), every
 client frame encoded byte for byte, and each compressed frame inflated
@@ -785,8 +786,8 @@ then says.
 
 - Turborel, `doc/client/05-protocol.md`, *The Native Protocol*,
   version 1: the requirements of the codec and every message.
-- Turborel, `doc/client/02-library.md`, *The Client Library*, and
-  `doc/client/02-library-connections.md`, *Settings, Pipelines and
+- Turborel, `doc/client/03-library.md`, *The Client Library*, and
+  `doc/client/04-library-connections.md`, *Connection Settings, Pipelines and
   Pools*, and the crates turborel-client and turborel-protocol: the
   features to match, and the reference where the spec is silent or
   differs.

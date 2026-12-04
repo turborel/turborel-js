@@ -13,6 +13,7 @@ import { rootCertificates } from 'node:tls';
 import { authorities, config, platformAuthorities, presentingTo, roots, trusting } from '../../src/tls/config.js';
 import { isPlainTcp, isTls, local, overTls, tcp } from '../../src/transport/target.js';
 import { isConnectionFailure } from '../support/failures.js';
+import { offered } from '../../src/tls/offer.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'turborel-js-tls-'));
 after(() => {
@@ -62,14 +63,14 @@ test("a file's, the platform's, or both", () => {
   assert.ok(roots(pair, true).length > 2);
   assert.ok(roots(undefined, true).length > 0);
   assert.throws(() => roots(undefined, false), isConnectionFailure);
-  assert.deepEqual(config(['x'], 'db.example'), { options: { ca: ['x'] }, serverName: 'db.example' });
-  assert.deepEqual(config(['x']), { options: { ca: ['x'] } });
+  assert.deepEqual(config(['x'], 'db.example'), { options: { ...offered(), ca: ['x'] }, serverName: 'db.example' });
+  assert.deepEqual(config(['x']), { options: { ...offered(), ca: ['x'] } });
 });
 
 /** Verifies: [CLIENT Connecting] the mechanism certificate presents a chain and key read from PEM files. */
 test('a certificate presented', () => {
   const presented = presentingTo(['ca'], { chain: file('chain.pem', 'CHAIN'), key: file('key.pem', 'KEY') });
-  assert.deepEqual(presented.options, { ca: ['ca'], cert: 'CHAIN', key: 'KEY' });
+  assert.deepEqual(presented.options, { ...offered(), ca: ['ca'], cert: 'CHAIN', key: 'KEY' });
   assert.throws(() => presentingTo([], { chain: join(dir, 'none'), key: join(dir, 'none') }), isConnectionFailure);
 });
 

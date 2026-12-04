@@ -1,13 +1,13 @@
 /**
  * The headings of Turborel's documents a citation may name (RULES.md D6),
- * copied from Turborel's main at 45cb0d7f, the commit CONFORMANCE.md
+ * copied from Turborel's main at 3a07189e, the commit CONFORMANCE.md
  * names: The Native Protocol, `doc/client/05-protocol.md`, and The Client
- * Library and Settings, Pipelines and Pools, `doc/client/02-library.md`
- * and `doc/client/02-library-connections.md`, which share no heading.
+ * Library and Connection Settings, Pipelines and Pools,
+ * `doc/client/03-library.md` and `doc/client/04-library-connections.md`.
  */
 
 /** The Turborel commit the headings are copied at. */
-export const TURBOREL_COMMIT = '45cb0d7f';
+export const TURBOREL_COMMIT = '3a07189e';
 
 /** The headings of The Native Protocol, in its order. */
 export const PROTOCOL_HEADINGS: readonly string[] = [
@@ -21,6 +21,8 @@ export const PROTOCOL_HEADINGS: readonly string[] = [
   'Composite fields',
   'The tail',
   'Opening a connection',
+  'A refusal before Hello',
+  'A refusal not to be retried',
   'Mechanisms',
   'Capabilities',
   'Requests',
@@ -65,6 +67,7 @@ export const PROTOCOL_HEADINGS: readonly string[] = [
   'Errors and notices',
   'Sample frames',
   'A worked example',
+  'See also',
 ];
 
 /** The headings of the two client documents, in their order. */
@@ -84,7 +87,8 @@ export const CLIENT_HEADINGS: readonly string[] = [
   'Debugging routines',
   'Copying and exporting',
   'The SQL-agent',
-  'Settings, Pipelines and Pools',
+  'See also',
+  'Connection Settings, Pipelines and Pools',
   'Connecting by settings',
   'Where settings come from',
   'The connection URI',
@@ -92,9 +96,14 @@ export const CLIENT_HEADINGS: readonly string[] = [
   'The password file',
   'Several servers',
   'TLS by mode',
+  'Versions and key exchange',
+  'A certificate held in memory',
+  'What the certificate says',
+  'Replacing credentials',
   'Pipelines',
   'Pools',
   'The SCRAM key cache',
+  'See also',
 ];
 
 /** A heading printed twice in The Native Protocol, under Requests and under Replies. */

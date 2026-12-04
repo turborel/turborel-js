@@ -46,13 +46,13 @@ test('Challenge', () => {
 /** Verifies: [PROTOCOL Ready 'R'] Ready is the authorization, the key of 16 bytes, the capabilities and the server. */
 test('Ready', () => {
   const key = new Array<number>(16).fill(0xab);
-  const body = [...str('ANN'), ...key, 1, 0, 0, 0, ...str('ping'), ...str('turborel 0.0.0 (alpha)')];
+  const body = [...str('ANN'), ...key, 1, 0, 0, 0, ...str('ping'), ...str('turborel 0.1.0')];
   assert.deepEqual(reply('R', body), {
     kind: 'ready',
     authorization: 'ANN',
     key: Uint8Array.from(key),
     capabilities: ['ping'],
-    server: 'turborel 0.0.0 (alpha)',
+    server: 'turborel 0.1.0',
   });
   assert.throws(() => reply('R', [0, 0, 0, 0, 1]), isConnectionFailure, 'a key cut short');
 });

@@ -66,6 +66,9 @@ going on, its `active` saying whether its transaction is still active.
 | 01T01 | none: a notice | Reset or ChangeUser rolled back the transaction that was active: a notice, of severity NOTICE |
 | 08004 | -919 | A login, or a change of user, refused while the database was opened again: connect again; no credential was refused, and connecting by settings tries the next server |
 | 08006 | -919 | A session of an earlier service of the server, as one begun before the database was opened again: the connection is lost; connect again |
+| 01T03 | none: a notice | The user's default role was passed over as the session began, a notice of severity WARNING before Ready |
+| 08T01 | -919 | The connection refused while the database is held REFUSED: not to be retried, here or at another host |
+| 0P000 | -104 | A role named at login, at ChangeUser or by Reset that is not granted; the connection closes |
 | TB920 | -920 | The statement was cancelled |
 | TBD01 | -910 | A debugger's request its target's state does not allow, as a resume of a target not paused; the session goes on *(extension)* |
 | TBR01 | -920 | A replica had not applied the position of REPLICATION.READ_AFTER in time; the statement fails, the connection goes on |

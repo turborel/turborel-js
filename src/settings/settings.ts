@@ -21,6 +21,7 @@ import { KeyCache } from '../auth/key-cache.js';
 import type { ChannelBinding } from '../auth/scram.js';
 import { CONNECT_WITHIN } from '../session/link.js';
 import type { TlsFiles, TlsMode } from '../tls/modes.js';
+import { DEFAULT_KEY_EXCHANGE, keyExchange } from '../tls/offer.js';
 import { DEFAULT_PORT } from '../transport/target.js';
 import type { Connection } from '../session/connection.js';
 
@@ -167,8 +168,12 @@ export class Settings {
   readonly target: TargetRole;
   /** Whether the servers are tried in order. */
   readonly loadBalance: LoadBalance;
-  /** The files TLS is made of. */
-  readonly tls: TlsFiles;
+  readonly #tls: TlsFiles;
+  #identity: { readonly chain: string; readonly key: string } | undefined;
+  /** The database the connection is of, `database`; none, the server's default. */
+  readonly database: string | undefined;
+  /** The role its session sets as it signs in, `role`; none, the user's default role. */
+  readonly role: string | undefined;
   /** The SCRAM keys of its connections, so a reconnection skips their derivation. */
   readonly keyCache = new KeyCache();
 
@@ -207,13 +212,32 @@ export class Settings {
     const certificate = get('tls_certificate');
     const key = get('tls_key');
     const serverName = get('server_name');
-    this.tls = {
+    [this.database, this.role] = [get('database'), get('role')];
+    const least = read('tls_least_version', (k, t) => word(k, t, ['1.2', '1.3'] as const), '1.3' as const);
+    this.#tls = {
+      leastVersion: least,
+      keyExchange: read('tls_key_exchange', (_, t) => keyExchange(t), DEFAULT_KEY_EXCHANGE),
       systemRoots: read('tls_system_roots', (k, t) => word(k, t, ['true', 'false'] as const) === 'true', false),
       ...(roots === undefined ? {} : { roots }),
       ...(certificate === undefined ? {} : { certificate }),
       ...(key === undefined ? {} : { key }),
       ...(serverName === undefined ? {} : { serverName }),
     };
+  }
+
+  /** @returns the files and choices its connections' TLS is made of, a certificate held in memory among them */
+  get tls(): TlsFiles {
+    return this.#identity === undefined ? this.#tls : { ...this.#tls, identity: this.#identity };
+  }
+
+  /**
+   * Presents a client certificate chain and its key held in memory, PEM, in place of `tls_certificate` and `tls_key`, never written to a file; again, replaced, for the connections made after.
+   *
+   * @param chain - the certificate chain
+   * @param key - its private key
+   */
+  present(chain: string, key: string): void {
+    this.#identity = { chain, key };
   }
 
   /**

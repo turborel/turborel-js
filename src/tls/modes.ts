@@ -14,6 +14,7 @@
 import type { ConnectionOptions } from 'node:tls';
 
 import { type TlsConfig, readText, roots } from './config.js';
+import { type LeastVersion, offered } from './offer.js';
 import { connectionFailure } from '../error.js';
 
 /** How a connection over TCP uses TLS. */
@@ -31,6 +32,12 @@ export interface TlsFiles {
   readonly key?: string;
   /** The name the server's certificate is checked against, if not the host's. */
   readonly serverName?: string;
+  /** The least TLS version taken, TLS 1.3 unless told. */
+  readonly leastVersion?: LeastVersion;
+  /** The key exchange groups offered, in order, by the setting's names. */
+  readonly keyExchange?: readonly string[];
+  /** A client certificate chain and its key held in memory, PEM, presented in place of `certificate` and `key`. */
+  readonly identity?: { readonly chain: string; readonly key: string };
 }
 
 /**
@@ -41,10 +48,12 @@ export interface TlsFiles {
  * @throws {@link TurborelError} 08006 for a certificate named without its key, or a file that cannot be read
  */
 function identity(files: TlsFiles): ConnectionOptions {
-  if (files.certificate === undefined) return {};
+  const offer = offered(files.leastVersion, files.keyExchange);
+  if (files.identity !== undefined) return { ...offer, cert: files.identity.chain, key: files.identity.key };
+  if (files.certificate === undefined) return offer;
   if (files.key === undefined)
     throw connectionFailure('a client certificate is presented with its key, and none is named');
-  return { cert: readText(files.certificate), key: readText(files.key) };
+  return { ...offer, cert: readText(files.certificate), key: readText(files.key) };
 }
 
 /**

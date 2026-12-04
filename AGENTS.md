@@ -59,7 +59,7 @@ Project automation is the language's own tooling, never shell scripts
 | `dist/`, `build/`, `coverage/` | made by the build, the tests and coverage; ignored |
 
 The protocol is Turborel's `doc/client/05-protocol.md`, the client's
-features `doc/client/02-library.md` and `02-library-connections.md`, and
+features `doc/client/03-library.md` and `04-library-connections.md`, and
 the reference code `protocol/src/` and `client/src/`, all in
 [turborel](https://github.com/turborel/turborel). Where the page and the
 code differ, the code is right; CONFORMANCE.md names each such place.
@@ -108,8 +108,8 @@ tag (R-TRACE-1, D6):
 
 - `[PROTOCOL <heading>]`, a section of 05-protocol.md, as
   `[PROTOCOL Frames]`;
-- `[CLIENT <heading>]`, a section of 02-library.md or
-  02-library-connections.md, as `[CLIENT Pipelines]`;
+- `[CLIENT <heading>]`, a section of 03-library.md or
+  04-library-connections.md, as `[CLIENT Pipelines]`;
 - `[DESIGN] D<n>`, a decision of RULES.md;
 - `[TOOL] R-<id>`, a rule the checks tool holds.
 

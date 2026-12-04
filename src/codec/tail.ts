@@ -37,6 +37,10 @@ export const TIME = 18;
 export const DECLARED = 19;
 /** Tag 20: called, a CALL's procedure and each `?`'s mode and position, of Prepared. */
 export const CALLED = 20;
+/** Tag 21: database, the database a Hello's connection is of. */
+export const DATABASE = 21;
+/** Tag 22: role, the role a Hello's or a ChangeUser's session sets. */
+export const ROLE = 22;
 
 /** The most attributes a message takes. */
 export const MAX_ATTRIBUTES = 32;

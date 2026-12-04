@@ -46,6 +46,7 @@ export function capabilitiesOf(request: Request): string[] {
   if ((request.kind === 'query' || request.kind === 'execute') && request.attributes.length > 0)
     needed.push(cap.QUERY_ATTRIBUTES);
   if (request.kind === 'query' && request.multi) needed.push(cap.MULTI_STATEMENT);
+  if (request.kind === 'changeUser' && request.role !== undefined) needed.push(cap.ROLE);
   if ((request.kind === 'execute' || request.kind === 'fetch' || request.kind === 'close') && request.cursor !== 0) {
     needed.push(cap.CURSORS);
   }

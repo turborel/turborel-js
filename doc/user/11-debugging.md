@@ -43,11 +43,11 @@ await debug.break({ name: 'COUNTDOWN' }, 4);
 const ran = target.query('CALL COUNTDOWN(3)');
 let event = await debug.wait(10_000);
 console.log(event.what, event.paused.frames.at(-1).line);
-await debug.resume('over');
+await debug.resume(event.paused.number, 'over');
 event = await debug.wait(10_000);
 const frame = event.paused.frames.at(-1);
 console.log(event.paused.reason, frame.line, frame.variables.map((v) => `${v.name} = ${v.value}`));
-await debug.resume('continue');
+await debug.resume(event.paused.number, 'continue');
 console.log((await ran).kind);
 await debug.detach();
 await conn.terminate();
@@ -59,14 +59,16 @@ await target.terminate();
 
 ## Going on
 
-`debugger.resume(action)` lets the paused target go on: `'into'` its
+`debugger.resume(pause, action)` lets the target go on from the pause
+of that number, as its event gives it: `'into'` its
 next statement, in a routine it invokes too; `'over'` to the next
 statement of the same frame, or of the one it returns to; `'out'` to the
 next statement of the frame it returns to; or `'continue'`, the
 default, to a breakpoint. `debugger.interrupt()` pauses a running
 target at its next statement, and `debugger.stack()` gives a paused
 target's frames again. `debugger.breakpoints()` lists the breakpoints
-and `debugger.clear(number)` clears one. `debugger.detach()` ends the
+and `debugger.clear(number)` clears one. `debugger.text(routine)` gives
+a routine's whole text, which lines count in. `debugger.detach()` ends the
 debugging, and the target goes on as if never debugged.
 
 A request the target's state does not allow, as resuming a target not

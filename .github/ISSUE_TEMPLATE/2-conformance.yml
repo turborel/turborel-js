@@ -14,7 +14,7 @@ body:
       options:
         - The protocol spec (doc/client/05-protocol.md)
         - turborel-client's behaviour
-        - turborel-client's documentation (doc/client/02-library.md or 02-library-connections.md)
+        - turborel-client's documentation (doc/client/03-library.md or 04-library-connections.md)
     validations:
       required: true
   - type: input

@@ -16,7 +16,7 @@ import { isConnectionFailure } from '../support/failures.js';
 /** Verifies: [PROTOCOL Capabilities] `debugger` is a capability, the twenty-first of version 1's, asked for by default as turborel-client asks for every one but compression. */
 test('debugger is asked for', () => {
   assert.equal(DEBUGGER, 'debugger');
-  assert.deepEqual([ALL_CAPABILITIES.at(-2), ALL_CAPABILITIES.length], [DEBUGGER, 22]);
+  assert.equal(ALL_CAPABILITIES.indexOf(DEBUGGER), 20);
   assert.ok(Offer.default().capabilities.includes(DEBUGGER));
 });
 

@@ -195,6 +195,19 @@ function addUser(server: string, dir: string, user: keyof typeof USERS, owner: b
 }
 
 /**
+ * Writes the live server's file of settings: TLS 1.2 taken too, so its
+ * channel binding is tested. A file, as `--set` reads 1.2 as a number.
+ *
+ * @param dir - the server's directory
+ * @returns the file's path
+ */
+function configFile(dir: string): string {
+  const config = join(dir, 'server.toml');
+  writeFileSync(config, 'SERVER.TLS_LEAST_VERSION = "1.2"\n');
+  return config;
+}
+
+/**
  * Waits for the server to say it listens, as it does on its standard error.
  *
  * @param child - the server's process
@@ -242,7 +255,8 @@ export async function startLive(): Promise<Live | undefined> {
     'SERVER.TRUST_LOCAL=ON',
     'SERVER.LOGIN_DELAY_MS=0',
   ];
-  const args = ['--dir', join(dir, 'db'), '--log', join(dir, 'server.log'), ...settings.flatMap((s) => ['--set', s])];
+  const args = ['--dir', join(dir, 'db'), '--log', join(dir, 'server.log'), '--config', configFile(dir)];
+  args.push(...settings.flatMap((s) => ['--set', s]));
   const [program, all] = command(server, dir, args);
   const child = spawn(program, all, { stdio: ['ignore', 'ignore', 'pipe'] });
   await listening(child);

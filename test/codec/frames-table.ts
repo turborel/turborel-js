@@ -61,7 +61,7 @@ function debug(q: DebugRequest): Request {
 /** Each server frame's reply, by its name, as its meaning says. */
 export const SERVER: Readonly<Record<string, string>> = {
   challenge: 'challenge r=abcdef,s=c2FsdA==,i=4096',
-  ready: 'ready ANN key=A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5 capabilities=ping server=turborel 0.0.0 (alpha)',
+  ready: 'ready ANN key=A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5 capabilities=ping server=turborel 0.1.0',
   prepared:
     'prepared 1 parameters=[CHARACTER VARYING(32767) varying; NUMERIC(10,0)] columns=[K NUMERIC(10,0) NOT NULL; (unnamed) CHARACTER VARYING(5)]',
   'prepared-empty': 'prepared 2 parameters=[] columns=[]',
@@ -97,7 +97,7 @@ export const SERVER: Readonly<Record<string, string>> = {
   notice: 'notice 01004 string data, right truncation',
   'notice-diagnostics': 'notice 01004 string data, right truncation severity=WARNING detail=cut to 4',
   pong: 'pong',
-  'status-server-version': 'status SERVER_VERSION=turborel 0.0.0 (alpha)',
+  'status-server-version': 'status SERVER_VERSION=turborel 0.1.0',
   'status-authorization': 'status AUTHORIZATION=ANN',
   'status-schema': 'status SCHEMA=ANN',
   'status-read-only': 'status READ_ONLY=NO',
@@ -181,11 +181,13 @@ export const SERVER: Readonly<Record<string, string>> = {
   'debugged-breakpoints': 'debugged breakpoints [1 ANN.RAISE_PAY line 4]',
   'debugged-running': 'debugged stack running',
   'debugged-stack':
-    'debugged stack at breakpoint 1 frames [procedure ANN.RAISE_PAY (ANN.RAISE_PAY) at 1 line 4 column 3 parameters [PCT INTEGER 10] variables [N INTEGER NULL] cursors [C closed SELECT ID FROM STAFF]]',
+    'debugged stack 1 at breakpoint 1 frames [procedure ANN.RAISE_PAY (ANN.RAISE_PAY) at 1 line 4 column 3 parameters [PCT INTEGER 10] variables [N INTEGER NULL] cursors [C closed SELECT ID FROM STAFF]]',
   'event-paused':
-    'event paused at breakpoint 1 frames [procedure ANN.RAISE_PAY (ANN.RAISE_PAY) at 1 line 4 column 3 parameters [PCT INTEGER 10] variables [N INTEGER NULL] cursors [C closed SELECT ID FROM STAFF]]',
+    'event paused 1 at breakpoint 1 frames [procedure ANN.RAISE_PAY (ANN.RAISE_PAY) at 1 line 4 column 3 parameters [PCT INTEGER 10] variables [N INTEGER NULL] cursors [C closed SELECT ID FROM STAFF]]',
   'event-timed-out': 'event timedOut',
-  'event-cancelled': 'event cancelled',
+  'event-canceled': 'event canceled',
+  'debugged-text': 'debugged text ANN.RAISE_PAY "CREATE PROCEDURE RAISE_PAY ()\\nBEGIN\\nEND"',
+  'event-paused-failed': 'event paused 2 at breakpoint 1 failed no Z frames []',
   'event-ended': 'event ended',
 };
 
@@ -200,6 +202,8 @@ export const CLIENT: Readonly<Record<string, Request>> = {
     Array.from({ length: 32 }, (_, i): Attribute => [`a${String(i)}`, '']),
   ),
   'hello-scram': hello([], [], ['scram-sha-256', 'n,,n=,r=abc']),
+  'hello-database': { ...hello([]), database: 'SALES' } as Request,
+  'hello-role': { ...hello([]), role: 'CLERK' } as Request,
   answer: { kind: 'answer', answer: utf8('c=biws,r=abc,p=xyz') },
   'answer-empty': { kind: 'answer', answer: new Uint8Array(0) },
   cancel: { kind: 'cancel', key: new Uint8Array(16).fill(0xa5) },
@@ -234,6 +238,13 @@ export const CLIENT: Readonly<Record<string, Request>> = {
   ping: { kind: 'ping' },
   reset: { kind: 'reset' },
   'change-user': { kind: 'changeUser', user: 'BOB', mechanism: 'password', initial: utf8('secret') },
+  'change-user-role': {
+    kind: 'changeUser',
+    user: 'BOB',
+    mechanism: 'password',
+    initial: utf8('secret'),
+    role: 'CLERK',
+  },
   'copy-in': { kind: 'copyIn', table: 'S.T', columns: ['ID', 'NAME'], ends: true },
   'copy-in-every-column': { kind: 'copyIn', table: 'T', columns: [], ends: false },
   'copy-data': {
@@ -266,7 +277,8 @@ export const CLIENT: Readonly<Record<string, Request>> = {
   }),
   'debug-clear': debug({ what: 'clear', number: 1 }),
   'debug-breakpoints': debug({ what: 'breakpoints' }),
-  'debug-resume': debug({ what: 'resume', action: 'over' }),
+  'debug-resume': debug({ what: 'resume', pause: 1n, action: 'over' }),
+  'debug-text': debug({ what: 'text', kind: 'procedure', routine: { schema: 'ANN', name: 'RAISE_PAY' } }),
   'debug-interrupt': debug({ what: 'interrupt' }),
   'debug-stack': debug({ what: 'stack' }),
 };

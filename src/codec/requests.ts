@@ -10,7 +10,17 @@
 import { writeRow } from './composite.js';
 import { encodeFrame } from './frame.js';
 import { DESCRIBED, LOB_OP, REQUEST } from './kinds.js';
-import { type Attribute, CURSOR, MULTI, writeAttributes, writeMark, writeNumber } from './tail.js';
+import {
+  type Attribute,
+  CURSOR,
+  MULTI,
+  writeAttributes,
+  writeMark,
+  writeNumber,
+  DATABASE,
+  ROLE,
+  writeText,
+} from './tail.js';
 import { LOB_BINARY, LOB_CHARACTER } from './tags.js';
 import { writeValues } from './value-codec.js';
 import type { LobKind, Value } from './values.js';
@@ -40,6 +50,8 @@ export type Request =
       readonly initial: Uint8Array;
       readonly capabilities: readonly string[];
       readonly attributes: readonly Attribute[];
+      readonly database?: string;
+      readonly role?: string;
     }
   | { readonly kind: 'answer'; readonly answer: Uint8Array }
   | {
@@ -71,7 +83,13 @@ export type Request =
       readonly statement: number;
       readonly cursor: number;
     }
-  | { readonly kind: 'changeUser'; readonly user: string; readonly mechanism: string; readonly initial: Uint8Array }
+  | {
+      readonly kind: 'changeUser';
+      readonly user: string;
+      readonly mechanism: string;
+      readonly initial: Uint8Array;
+      readonly role?: string;
+    }
   | { readonly kind: 'copyIn'; readonly table: string; readonly columns: readonly string[]; readonly ends: boolean }
   | { readonly kind: 'copyData'; readonly rows: readonly (readonly Value[])[] }
   | { readonly kind: 'copyColumns'; readonly rows: number; readonly columns: readonly ColumnCells[] }
@@ -96,6 +114,8 @@ const WRITERS: { readonly [K in Request['kind']]: BodyWriter<K> } = {
   hello: (w, q) => {
     w.u32(q.version).string(q.user).string(q.mechanism).bytes(q.initial).strings(q.capabilities);
     writeAttributes(w, q.attributes);
+    writeText(w, DATABASE, q.database);
+    writeText(w, ROLE, q.role);
     return REQUEST.HELLO;
   },
   answer: (w, q) => (w.bytes(q.answer), REQUEST.ANSWER),
@@ -128,7 +148,10 @@ const WRITERS: { readonly [K in Request['kind']]: BodyWriter<K> } = {
       .u32(statement ? 0 : q.cursor);
     return REQUEST.DESCRIBE;
   },
-  changeUser: (w, q) => (w.string(q.user).string(q.mechanism).bytes(q.initial), REQUEST.CHANGE_USER),
+  changeUser: (w, q) => {
+    writeText(w.string(q.user).string(q.mechanism).bytes(q.initial), ROLE, q.role);
+    return REQUEST.CHANGE_USER;
+  },
   copyIn: (w, q) => (w.string(q.table).strings(q.columns).flag(q.ends), REQUEST.COPY_IN),
   copyData: (w, q) => (w.list(q.rows, writeRow), REQUEST.COPY_DATA),
   copyColumns: (w, q) => {

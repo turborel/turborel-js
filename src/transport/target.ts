@@ -14,6 +14,7 @@ import { type ConnectionOptions, type TLSSocket, checkServerIdentity, connect as
 
 import { within } from './frames.js';
 import { channelOf } from '../tls/channel.js';
+import { offered } from '../tls/offer.js';
 import type { TlsConfig } from '../tls/config.js';
 import { connectionFailure } from '../error.js';
 import type { TlsChannel } from '../auth/mechanism.js';
@@ -128,6 +129,8 @@ function tlsOptions(host: string, port: number, config: TlsConfig): ConnectionOp
   const name = config.serverName ?? host;
   return {
     checkServerIdentity: (_: string, cert) => checkServerIdentity(name, cert),
+    // TLS 1.3 alone and turborel-client's groups, unless the configuration says otherwise.
+    ...offered(),
     ...config.options,
     host,
     port,

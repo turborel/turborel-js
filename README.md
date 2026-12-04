@@ -5,9 +5,8 @@
     </picture>
 </p>
 
-> turborel-js is in alpha, meaning, version 0.0.0. Its version is the
-> number of the Turborel release it is made for, and the alpha is made
-> for Turborel 0.0.0, which speaks protocol version 1. Anything may
+> turborel-js is in alpha, meaning, version 0.0.0. The alpha is made
+> for Turborel 0.1.0, which speaks protocol version 1. Anything may
 > change from one build to the next, API and behaviour alike. See
 > [VERSIONING.md](VERSIONING.md). The latest Turborel alpha is built for
 > Linux, macOS and Windows as the pre-release
@@ -23,8 +22,10 @@ version 1, which it speaks itself, in TypeScript compiled to JavaScript, with no
 
 Its standard interface is a Promise-based API for Node.js, with TypeScript types, loaded as an ES module or by `require`. Beneath it is a low-level
 client built to do all that Turborel's own client library,
-turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS,
-SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
+turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
+1.3 with ML-KEM key exchange where Node.js's TLS has it, client
+certificates from files or memory, SCRAM-SHA-256 and SCRAM-SHA-256-PLUS,
+a database and a role named at login, prepared statements and cursors,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines
 and pools, and the routine debugger, an extension.

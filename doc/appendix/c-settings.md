@@ -26,6 +26,10 @@ one; what it says; and its default. Then a pool's settings.
 | `tls_certificate` | | A PEM file of the client's certificate chain, to present | none |
 | `tls_key` | | A PEM file of its private key | none |
 | `server_name` | | The name the server's certificate is checked against | the host's |
+| `tls_least_version` | | `1.2` or `1.3`, the least TLS version taken | `1.3` |
+| `tls_key_exchange` | | The key exchange groups offered, by commas, in order, of `X25519MLKEM768`, `SECP256R1MLKEM768`, `MLKEM768`, `MLKEM1024`, `X25519`, `SECP256R1`, `SECP384R1`; one Node.js's TLS lacks is left out | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
+| `database` | TURBOREL_DATABASE | The database of those the server serves, an identifier *(extension)* | the server's default |
+| `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE of it would *(extension)* | the user's default role |
 
 The layers, each setting taken from the first that has it: the
 program's options or URI; the service file's section; the environment;

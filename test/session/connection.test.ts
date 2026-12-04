@@ -78,7 +78,7 @@ test('a login by trust', async () => {
     ALL_CAPABILITIES.filter((c) => c !== COMPRESSION),
     'every capability but compression',
   );
-  assert.deepEqual([conn.authorization, conn.server], ['ANN', 'turborel 0.0.0 (alpha)']);
+  assert.deepEqual([conn.authorization, conn.server], ['ANN', 'turborel 0.1.0']);
   assert.deepEqual(conn.granted, ['notices', 'ping'], "Ready's names, in the table's order, an unknown one left out");
   assert.equal(conn.has(PING), true);
   assert.equal(conn.setting('SESSION.TIME_ZONE'), '+00:00');

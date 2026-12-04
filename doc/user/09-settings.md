@@ -23,7 +23,7 @@ const settings = Settings.fromUri('turborel://ann@127.0.0.1:7422/?tls_mode=requi
 const conn = await settings.connect();
 console.log(conn.server, conn.authorization, conn.target.kind);
 await conn.terminate();
-// turborel 0.0.0 (alpha) ANN tls
+// turborel 0.1.0 ANN tls
 ```
 
 ## Where settings come from
@@ -50,13 +50,14 @@ that name no user are refused with SQLSTATE 08001.
 ### The connection URI
 
 ```text
-turborel://[user[:password]@][host[:port][,host[:port]]...][/][?setting=value[&setting=value]...]
+turborel://[user[:password]@][host[:port][,host[:port]]...][/[database]][?setting=value[&setting=value]...]
 ```
 
 Its parts are percent-encoded, so `p%40ss` is the password `p@ss` and
 `%2Frun%2Fturborel.sock` a Unix socket; an IPv6 address is written in
-brackets. A server serves one database, so the URI names none, and has
-no path. A URI of another scheme, of a path, of a setting not named or
+brackets. The path names the database, as `database` does; an empty
+one, or `/` alone, names none, the server's default. A URI of another
+scheme, of a path of more than one segment, of a setting not named or
 of a pair without `=` is refused (SQLSTATE 08001).
 
 ### The service file
@@ -132,7 +133,11 @@ named pipe uses none.
 else the host's. Under `prefer`, a server reached whose TLS handshake
 fails is connected to again over plain TCP; one that cannot be reached
 is not tried twice. `tls_certificate` and `tls_key` present the client's
-certificate.
+certificate; `settings.present(chain, key)` presents one held in memory
+instead, for the connections made after. A connection takes TLS 1.3
+alone unless `tls_least_version` is 1.2, and offers the groups of
+`tls_key_exchange` in order, ML-KEM among them where Node.js's TLS has
+it, as on OpenSSL 3.5 and later; elsewhere those are left out.
 
 `channel_binding` says whether SCRAM binds its exchange to the TLS
 connection carrying it: `prefer` where the connection has a binding,

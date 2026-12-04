@@ -92,7 +92,8 @@ function frame(f: Frame): string {
  */
 function paused(p: Paused): string {
   const reason = p.reason === 'breakpoint' ? `at breakpoint ${String(p.breakpoint)}` : 'a step';
-  return `${reason} frames [${p.frames.map(frame).join('; ')}]`;
+  const failed = p.failed === undefined ? '' : ` failed ${p.failed}`;
+  return `${String(p.number)} ${reason}${failed} frames [${p.frames.map(frame).join('; ')}]`;
 }
 
 /**
@@ -105,6 +106,7 @@ function debugged(d: DebugReply): string {
   if (d.what === 'connection') return `connection ${String(d.id)}`;
   if (d.what === 'breakpoint') return `breakpoint ${breakpoint(d.breakpoint)}`;
   if (d.what === 'breakpoints') return `breakpoints [${d.breakpoints.map(breakpoint).join('; ')}]`;
+  if (d.what === 'text') return `text ${d.routine.schema}.${d.routine.name} ${JSON.stringify(d.text)}`;
   return d.paused === undefined ? 'stack running' : `stack ${paused(d.paused)}`;
 }
 

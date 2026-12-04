@@ -51,7 +51,7 @@ test('EXPLAIN through query', async (t) => {
     assert.ok(plan.columns.length > 0, sql);
   }
   await client.rollback();
-  await assert.rejects(client.prepare('EXPLAIN SELECT NAME FROM PLANNED'), isFailure(-102, '42000'));
+  await assert.rejects(client.prepare('EXPLAIN SELECT NAME FROM PLANNED'), isFailure(-103, '42000'));
 
   await client.query('DROP TABLE PLANNED RESTRICT');
   await client.commit();

@@ -111,6 +111,63 @@ test('a login refused with 08004 tries the next server', async () => {
   );
 });
 
+/** Verifies: [PROTOCOL Opening a connection] [PROTOCOL Errors and notices] 08T01 at login, the database held REFUSED, given whole and never retried: no next host is tried. */
+test('a login refused with 08T01 tries no next server', async () => {
+  let reached = 0;
+  const refusing = await listen((socket) => {
+    const peer = new Peer(socket);
+    void (async () => {
+      await peer.frame();
+      peer.error(new TurborelError(-919, '08T01', 'the database is held REFUSED: closed for maintenance'));
+      peer.end();
+    })().catch(() => undefined);
+  });
+  const good = await listen((socket) => {
+    reached += 1;
+    serve(socket);
+  });
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(refusing)},127.0.0.1:${String(good)}/?tls_mode=disable`).connect(),
+    (e: unknown) => e instanceof TurborelError && e.sqlstate === '08T01' && e.message.includes('maintenance'),
+  );
+  assert.equal(reached, 0, 'the next server never tried');
+});
+
+/** Verifies: [PROTOCOL Opening a connection] a refusal before Hello, one Error with no tail as past SERVER.MAX_CONNECTIONS, read and given though the Hello cannot be written. */
+test('a refusal before Hello is given', async () => {
+  const full = await listen((socket) => {
+    const peer = new Peer(socket);
+    peer.error(new TurborelError(-919, '08004', 'the server serves its most connections'));
+    socket.destroySoon();
+  });
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(full)}/?tls_mode=disable`).connect(),
+    isFailure(-919, '08004'),
+  );
+});
+
+/** Verifies: [PROTOCOL Hello 'H'] [PROTOCOL Opening a connection] Hello names the database, tag 21, and the role, tag 22, as the settings say; a Notice of 01T03 before Ready, the user's default role passed over, kept as any notice is. */
+test('Hello names a database and a role', async () => {
+  let tail: number[] = [];
+  const port = await listen((socket) => {
+    const peer = new Peer(socket);
+    void (async () => {
+      const hello = await peer.frame();
+      tail = [...hello.body];
+      peer.reply('N', (w) => w.string('01T03').string('the default role R was passed over').u8(7).string('WARNING'));
+      peer.ready(['notices']);
+    })().catch(() => undefined);
+  });
+  const conn = await settings(`turborel://ann@127.0.0.1:${String(port)}/sales?tls_mode=disable&role=clerk`).connect();
+  const expected = [21, 5, 0, 0, 0, ...Buffer.from('sales'), 22, 5, 0, 0, 0, ...Buffer.from('clerk')];
+  assert.deepEqual(tail.slice(-expected.length), expected);
+  assert.deepEqual(
+    conn.takeNotices().map((n) => [n.sqlstate, n.diagnostics?.severity]),
+    [['01T03', 'WARNING']],
+  );
+  conn.destroy();
+});
+
 /** Verifies: [CLIENT Several servers] each step of connecting waits at most the connect timeout. */
 test('the connect timeout', async () => {
   const port = await listen(() => undefined);

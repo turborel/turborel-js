@@ -72,7 +72,7 @@ export class Peer {
    */
   ready(granted: readonly string[] = [], authorization = 'ANN'): void {
     this.reply(String.fromCharCode(REPLY.READY), (w) => {
-      w.string(authorization).key(new Uint8Array(16).fill(7)).strings(granted).string('turborel 0.0.0 (alpha)');
+      w.string(authorization).key(new Uint8Array(16).fill(7)).strings(granted).string('turborel 0.1.0');
     });
   }
 

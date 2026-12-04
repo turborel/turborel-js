@@ -25,6 +25,7 @@ after(async () => {
 
 /** A pause at breakpoint 1, of one frame of ANN.P at line 4. */
 const PAUSED: Paused = {
+  number: 1n,
   reason: 'breakpoint',
   breakpoint: 1,
   frames: [
@@ -71,7 +72,7 @@ function event(peer: Peer, event: DebugEvent): void {
   });
 }
 
-/** Verifies: [PROTOCOL Debug 'V'] [CLIENT Debugging routines] Debug asks, Debugged or a Complete answers: a connection's ID, a breakpoint, every breakpoint, the pause again; a refusal is the server's Error, the session kept. */
+/** Verifies: [PROTOCOL Debug 'V'] [CLIENT Debugging routines] Debug asks, Debugged or a Complete answers: a connection's ID, a breakpoint, every breakpoint, the pause again, a routine's text; a resume names its pause; a refusal is the server's Error, the session kept. */
 test('Debug answered', async () => {
   const asked: number[] = [];
   const conn = await connection(async (peer) => {
@@ -93,6 +94,8 @@ test('Debug answered', async () => {
         });
       else if (what === 5) answer({ what: 'breakpoints', breakpoints: [] });
       else if (what === 8) answer({ what: 'stack', paused: PAUSED });
+      else if (what === 9)
+        answer({ what: 'text', routine: { schema: 'ANN', name: 'P_1' }, text: 'CREATE PROCEDURE P ()\nBEGIN\nEND' });
       else if (what === 6)
         peer.reply('E', (w) =>
           w.i32(-910).string('TBD01').string('it is not paused').flag(false).flag(false).flag(false),
@@ -109,11 +112,13 @@ test('Debug answered', async () => {
   assert.deepEqual(await debug.breakpoints(), []);
   await debug.clear(1);
   assert.deepEqual(await debug.stack(), PAUSED);
-  await assert.rejects(debug.resume('into'), isFailure(-910, 'TBD01'));
+  await assert.rejects(debug.resume(1n, 'into'), isFailure(-910, 'TBD01'));
   assert.equal(conn.isLost, false);
   await debug.interrupt();
+  const text = await debug.text({ name: 'P' });
+  assert.deepEqual([text.routine.name, text.text.split('\n').length], ['P_1', 3]);
   await debug.detach();
-  assert.deepEqual(asked, [0, 1, 3, 5, 4, 8, 6, 7, 2]);
+  assert.deepEqual(asked, [0, 1, 3, 5, 4, 8, 6, 7, 9, 2]);
   conn.destroy();
 });
 
@@ -141,7 +146,7 @@ test('events kept and waited for', async () => {
     peer.reply('N', (w) => w.string('01000').string('told'));
     event(peer, { what: 'paused', paused: PAUSED });
     await peer.frame();
-    event(peer, { what: 'cancelled' });
+    event(peer, { what: 'canceled' });
     peer.complete();
     await peer.frame();
     peer.complete();
@@ -159,7 +164,7 @@ test('events kept and waited for', async () => {
     ['01000'],
   );
   assert.deepEqual(await debug.wait(5000), { what: 'paused', paused: PAUSED });
-  await debug.resume();
+  await debug.resume(1n);
   await debug.detach();
   assert.equal(await debug.wait(30), undefined, 'the event not read dropped');
   conn.destroy();

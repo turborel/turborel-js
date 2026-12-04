@@ -8,8 +8,7 @@
  * runtime dependency beyond Node.js's own modules (RULES.md D1, D3, D10).
  * Browsers cannot open a TCP connection and are not served.
  *
- * This is the alpha, version 0.0.0, the number of the turborel release it
- * is made for. Its standard API (RULES.md D2) is `connect`, which gives a
+ * This is the alpha, version 0.0.0, made for turborel 0.1.0. Its standard API (RULES.md D2) is `connect`, which gives a
  * `Client`, with prepared statements, cursors as async iterators and
  * pools; beneath it is the low-level client, every feature of
  * turborel-client: connections by every transport and mechanism, the

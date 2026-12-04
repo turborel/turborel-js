@@ -14,6 +14,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as tls from 'node:tls';
 
+import { offered } from './offer.js';
 import { connectionFailure } from '../error.js';
 
 /** The environment variable naming a PEM file of the platform's authorities, read in place of its store. */
@@ -127,7 +128,7 @@ export function roots(file: string | undefined, platform: boolean): string[] {
  * @returns the configuration
  */
 export function config(store: readonly string[], serverName?: string): TlsConfig {
-  return { options: { ca: [...store] }, ...(serverName === undefined ? {} : { serverName }) };
+  return { options: { ...offered(), ca: [...store] }, ...(serverName === undefined ? {} : { serverName }) };
 }
 
 /**
@@ -155,7 +156,7 @@ export function presentingTo(
   store: readonly string[],
   identity: { readonly chain: string; readonly key: string },
 ): TlsConfig {
-  return { options: { ca: [...store], cert: readText(identity.chain), key: readText(identity.key) } };
+  return { options: { ...offered(), ca: [...store], cert: readText(identity.chain), key: readText(identity.key) } };
 }
 
 /**

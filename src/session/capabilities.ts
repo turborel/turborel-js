@@ -51,6 +51,10 @@ export const PARAMETER_MODES = 'parameter-modes';
 export const DEBUGGER = 'debugger';
 /** The request CopyColumns, rows of a copy by column, with `copy`. */
 export const COLUMNS = 'columns';
+/** Hello may name its database, tag 21, which every server of this release reads, granted or not. */
+export const DATABASE = 'database';
+/** Hello and ChangeUser may name the role the session sets, tag 22. */
+export const ROLE = 'role';
 
 /** Every capability of version 1, in the order Ready grants them. */
 export const ALL_CAPABILITIES: readonly string[] = [
@@ -76,6 +80,8 @@ export const ALL_CAPABILITIES: readonly string[] = [
   PARAMETER_MODES,
   DEBUGGER,
   COLUMNS,
+  DATABASE,
+  ROLE,
 ];
 
 /** The session's authorization identifier, a status the server tells. */

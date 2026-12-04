@@ -31,6 +31,7 @@ function presenting(file: string, identity: { chain: string; key: string }): Tls
 class Offer {
   static default(): Offer; static none(): Offer;
   compressed(): Offer; attribute(name: string, value: string): Offer;
+  ofDatabase(name: string): Offer; withRole(name: string): Offer;
 }
 
 class Connection {
@@ -42,7 +43,7 @@ class Connection {
   setNoticeHandler(handler?: (notice: Notice) => void): void; takeNotices(): Notice[];
   readTimeout: number | undefined; setReadTimeout(ms?: number): void; setMaxBody(bytes: number): void;
   ping(): Promise<void>; reset(): Promise<void>;
-  changeUser(user: string, mechanism: Mechanism): Promise<void>;
+  changeUser(user: string, mechanism: Mechanism, role?: string): Promise<void>;
   canceller(): Canceller | undefined;
   terminate(): Promise<void>; end(): Promise<void>; destroy(): void;
   [Symbol.asyncDispose](): Promise<void>;
@@ -60,8 +61,14 @@ class Canceller {
 `mechanism`, as [Connecting](../user/02-connecting.md) tells. It asks
 for what `options.offer` asks, every capability but compression by
 default, and waits as `options.timeouts` says: 30 seconds to connect,
-begin TLS and for each step of the login, then without limit. Over TLS
-it binds the mechanism to the connection's channel before the login.
+begin TLS and for each step of the login, then without limit. Over TLS,
+1.3 alone unless the configuration says otherwise, it binds the
+mechanism to the connection's channel before the login. An offer's
+`ofDatabase` names the database the connection is of, and `withRole` the
+role its session sets as it begins. A notice before Ready, as 01T03 of
+a default role passed over, is kept as any notice. A refusal sent
+before Hello, as past the server's most connections, is read and given
+even where Hello cannot be written.
 
 `open` opens a socket to a target, TLS begun, within `ms`; `isPlainTcp`
 and `isTls` say how a target is reached. `Connection.open` logs in over a
@@ -87,8 +94,9 @@ closed.
 statements, cursors, temporary tables and settings gone, its user and
 cancel key kept. `changeUser` authenticates the connection again as
 another user, once it granted `change-user`, and renews the session as
-`reset` does, under a new cancel key, the capabilities those granted;
-no transaction is active after it, and a refusal closes the connection.
+`reset` does, under a new cancel key, the capabilities those granted,
+setting `role` where named, once the server granted `role`; no
+transaction is active after it, and a refusal closes the connection.
 The statements a connection runs are on
 [Statements and Cursors](22-statements.md).
 
@@ -116,8 +124,10 @@ display form.
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 28000 | -919 | A password or SCRAM over plain TCP, refused before connecting; credentials the server refused, as the connection is made or its user changed; a SCRAM exchange whose server did not prove itself, or not bound under `require` |
-| 08004 | -919 | The server refused the connection, as of a protocol version it does not speak, or a login while the database was opened again: connect again, as connecting by settings tries the next server |
+| 08004 | -919 | The server refused the connection, as of a protocol version it does not speak, a database it does not serve, past its most connections before Hello, or a login while the database was opened again: connect again, as connecting by settings tries the next server |
 | 08006 | -919 | No connection made, in time; a TLS handshake that failed, as of a server no authority trusted vouches for; a wait that ran out; a reply longer than taken, or a frame malformed; a request of a capability not granted |
+| 08T01 | -919 | The database held REFUSED: given whole, never retried |
+| 0P000 | -104 | A role named that is none, or granted neither to the user nor to PUBLIC; the connection closes |
 | TB920 | -920 | The statement was cancelled |
 
 ## EXAMPLES
@@ -129,7 +139,7 @@ const conn = await connectTo(tcp('127.0.0.1', 7422), 'ann', new Trust());
 console.log(conn.authorization, conn.server);
 console.log(conn.setting('SESSION.TIME_ZONE'), conn.granted.includes('ping'));
 await conn.terminate();
-// ANN turborel 0.0.0 (alpha)
+// ANN turborel 0.1.0
 // +00:00 true
 ```
 

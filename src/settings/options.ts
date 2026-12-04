@@ -53,6 +53,10 @@ export const KEYS = [
   'tls_certificate',
   'tls_key',
   'server_name',
+  'database',
+  'role',
+  'tls_least_version',
+  'tls_key_exchange',
 ] as const;
 
 /** A setting's name. */
@@ -70,6 +74,8 @@ export const ENVIRONMENT: readonly (readonly [string, Key])[] = [
   ['TURBOREL_SERVICE', 'service'],
   ['TURBOREL_SERVICE_FILE', 'service_file'],
   ['TURBOREL_PASSFILE', 'passfile'],
+  ['TURBOREL_DATABASE', 'database'],
+  ['TURBOREL_ROLE', 'role'],
 ];
 
 /** The scheme a connection URI begins with. */
@@ -176,20 +182,21 @@ export class Options {
 
   /**
    * The settings a connection URI gives:
-   * `turborel://[user[:password]@][host[:port][,host[:port]]...][/][?setting=value[&setting=value]...]`,
-   * its parts percent-encoded, an IPv6 address in brackets.
+   * `turborel://[user[:password]@][host[:port][,host[:port]]...][/[database]][?setting=value[&setting=value]...]`,
+   * its parts percent-encoded, an IPv6 address in brackets, its path the database's name.
    *
    * @param uri - the URI
    * @returns the settings
-   * @throws {@link TurborelError} 08001 for another scheme, a path, a setting not named, a pair without `=`, or bad percent-encoding
+   * @throws {@link TurborelError} 08001 for another scheme, a path of more than one segment, a setting not named, a pair without `=`, or bad percent-encoding
    */
   static fromUri(uri: string): Options {
     if (!uri.startsWith(SCHEME)) throw invalid(`a connection URI begins with ${SCHEME}`);
     const rest = uri.slice(SCHEME.length);
     const [before, query = ''] = splitOnce(rest, '?');
     const [authority, path = ''] = splitOnce(before, '/');
-    if (path !== '') throw invalid(`a connection URI names no database, so has no path, not /${path}`);
+    if (path.includes('/')) throw invalid(`a connection URI's path names one database, not /${path}`);
     const options = new Options();
+    if (path !== '') options.set('database', decode(path));
     const at = authority.lastIndexOf('@');
     const [userinfo, hosts] = at < 0 ? ['', authority] : [authority.slice(0, at), authority.slice(at + 1)];
     if (userinfo !== '') {

@@ -25,6 +25,8 @@ export function liveServer(): void {
     if (server.live === undefined) return;
     const owner = await connectTo(tcp('127.0.0.1', PORT), 'ann', new Trust());
     await run(owner, 'CREATE SCHEMA AUTHORIZATION ANN');
+    // ANN signs in by certificate too, as only such a user may.
+    await run(owner, 'ALTER USER ANN SIGN IN BY PASSWORD OR CERTIFICATE');
     await owner.terminate();
   });
   after(async () => {

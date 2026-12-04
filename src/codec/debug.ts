@@ -44,7 +44,8 @@ export type DebugRequest =
       readonly condition?: string;
     }
   | { readonly what: 'clear'; readonly number: number }
-  | { readonly what: 'resume'; readonly action: ResumeAction };
+  | { readonly what: 'resume'; readonly pause: bigint; readonly action: ResumeAction }
+  | { readonly what: 'text'; readonly kind: RoutineKind; readonly routine: TypeName };
 
 /** A parameter or a variable of a frame: its name, its type as SQL writes it, its value. */
 export interface Named {
@@ -96,12 +97,16 @@ export interface Frame {
   readonly cursors: readonly CursorShown[];
 }
 
-/** A pause: at a breakpoint, its number, or at the end of a step; and the call stack, the outermost frame first. */
+/** A pause: its number, from 1; at a breakpoint, its number, or at the end of a step; the error of a statement that failed there, if one did; and the call stack, the outermost frame first. */
 export interface Paused {
+  /** Its number, from 1, which `resume` names it by. */
+  readonly number: bigint;
   /** Why it paused. */
   readonly reason: 'breakpoint' | 'step';
   /** The breakpoint it paused at, if it did. */
   readonly breakpoint?: number;
+  /** The error of the statement that failed where it paused, if one did. */
+  readonly failed?: string;
   /** Its frames, the outermost first. */
   readonly frames: readonly Frame[];
 }
@@ -111,11 +116,12 @@ export type DebugReply =
   | { readonly what: 'connection'; readonly id: bigint }
   | { readonly what: 'breakpoint'; readonly breakpoint: Breakpoint }
   | { readonly what: 'breakpoints'; readonly breakpoints: readonly Breakpoint[] }
-  | { readonly what: 'stack'; readonly paused?: Paused };
+  | { readonly what: 'stack'; readonly paused?: Paused }
+  | { readonly what: 'text'; readonly routine: TypeName; readonly text: string };
 
 /** What the debugger hears of its target: a pause, a pause that timed out, a statement cancelled while paused, or the target's session ended. */
 export type DebugEvent =
-  { readonly what: 'paused'; readonly paused: Paused } | { readonly what: 'timedOut' | 'cancelled' | 'ended' };
+  { readonly what: 'paused'; readonly paused: Paused } | { readonly what: 'timedOut' | 'canceled' | 'ended' };
 
 /** Each Debug request's code, by what it asks. */
 const REQUESTS: readonly DebugRequest['what'][] = [
@@ -128,15 +134,16 @@ const REQUESTS: readonly DebugRequest['what'][] = [
   'resume',
   'interrupt',
   'stack',
+  'text',
 ];
 /** Each kind of routine's code. */
 const KINDS: readonly RoutineKind[] = ['procedure', 'function', 'trigger'];
 /** Each action's code. */
 const ACTIONS: readonly ResumeAction[] = ['into', 'over', 'out', 'continue'];
 /** Each Debugged's code. */
-const REPLIES: readonly DebugReply['what'][] = ['connection', 'breakpoint', 'breakpoints', 'stack'];
+const REPLIES: readonly DebugReply['what'][] = ['connection', 'breakpoint', 'breakpoints', 'stack', 'text'];
 /** Each event's code. */
-const EVENTS: readonly DebugEvent['what'][] = ['paused', 'timedOut', 'cancelled', 'ended'];
+const EVENTS: readonly DebugEvent['what'][] = ['paused', 'timedOut', 'canceled', 'ended'];
 /** A pause's reason's code: at a breakpoint 0, a step 1. */
 const REASONS: readonly Paused['reason'][] = ['breakpoint', 'step'];
 
@@ -200,7 +207,8 @@ export function writeDebug(w: Writer, q: DebugRequest): void {
     w.u8(KINDS.indexOf(q.kind)).string(q.routine.schema).string(q.routine.name).u32(q.line);
     writeGiven(w, q.condition);
   } else if (q.what === 'clear') w.u32(q.number);
-  else if (q.what === 'resume') w.u8(ACTIONS.indexOf(q.action));
+  else if (q.what === 'resume') w.u64(q.pause).u8(ACTIONS.indexOf(q.action));
+  else if (q.what === 'text') w.u8(KINDS.indexOf(q.kind)).string(q.routine.schema).string(q.routine.name);
 }
 
 /**
@@ -296,9 +304,11 @@ function writeFrame(w: Writer, f: Frame): void {
  * @returns it
  */
 function readPause(r: Reader): Paused {
+  const number = r.u64();
   const reason = coded(r, REASONS, 'pause reason');
   const breakpoint = reason === 'breakpoint' ? { breakpoint: r.u32() } : {};
-  return { reason, ...breakpoint, frames: r.list(readFrame) };
+  const failed = given(r);
+  return { number, reason, ...breakpoint, ...(failed === undefined ? {} : { failed }), frames: r.list(readFrame) };
 }
 
 /**
@@ -308,8 +318,9 @@ function readPause(r: Reader): Paused {
  * @param p - the pause
  */
 function writePause(w: Writer, p: Paused): void {
-  w.u8(REASONS.indexOf(p.reason));
+  w.u64(p.number).u8(REASONS.indexOf(p.reason));
   if (p.reason === 'breakpoint') w.u32(p.breakpoint ?? 0);
+  writeGiven(w, p.failed);
   w.list(p.frames, writeFrame);
 }
 
@@ -324,6 +335,7 @@ export function readDebugged(r: Reader): DebugReply {
   if (what === 'connection') return { what, id: r.u64() };
   if (what === 'breakpoint') return { what, breakpoint: readBreakpoint(r) };
   if (what === 'breakpoints') return { what, breakpoints: r.list(readBreakpoint) };
+  if (what === 'text') return { what, routine: readName(r), text: r.string() };
   return r.flag() ? { what, paused: readPause(r) } : { what };
 }
 
@@ -338,6 +350,7 @@ export function writeDebugged(w: Writer, d: DebugReply): void {
   if (d.what === 'connection') w.u64(d.id);
   else if (d.what === 'breakpoint') writeBreakpoint(w, d.breakpoint);
   else if (d.what === 'breakpoints') w.list(d.breakpoints, writeBreakpoint);
+  else if (d.what === 'text') w.string(d.routine.schema).string(d.routine.name).string(d.text);
   else {
     w.flag(d.paused !== undefined);
     if (d.paused !== undefined) writePause(w, d.paused);

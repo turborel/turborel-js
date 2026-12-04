@@ -7,14 +7,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { encodeRequest } from '../../src/codec/requests.js';
-import { ALL_CAPABILITIES, COLUMNS } from '../../src/session/capabilities.js';
+import { ALL_CAPABILITIES, COLUMNS, DATABASE, ROLE } from '../../src/session/capabilities.js';
 import { Cells } from '../../src/session/cells.js';
 import { Offer } from '../../src/session/told.js';
 import { isFailure } from '../support/failures.js';
 
-/** Verifies: [PROTOCOL Capabilities] `columns` is a capability, the last of version 1's twenty-two, asked for by default. */
+/** Verifies: [PROTOCOL Capabilities] `columns`, `database` and `role` are capabilities, the twenty-second to twenty-fourth of version 1's, asked for by default. */
 test('columns is asked for', () => {
-  assert.deepEqual([ALL_CAPABILITIES.at(-1), ALL_CAPABILITIES.length], [COLUMNS, 22]);
+  assert.equal(ALL_CAPABILITIES.indexOf(COLUMNS), 21);
+  assert.deepEqual(
+    [ALL_CAPABILITIES.indexOf(DATABASE), ALL_CAPABILITIES.indexOf(ROLE), ALL_CAPABILITIES.length],
+    [22, 23, 24],
+  );
+  assert.ok(Offer.default().capabilities.includes(DATABASE) && Offer.default().capabilities.includes(ROLE));
   assert.ok(Offer.default().capabilities.includes(COLUMNS));
 });
 

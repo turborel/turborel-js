@@ -33,7 +33,10 @@ class Settings {
   readonly target: 'any' | 'read-write' | 'read-only';
   readonly loadBalance: 'disable' | 'random';
   readonly tls: TlsFiles;
+  readonly database: string | undefined;
+  readonly role: string | undefined;
   readonly keyCache: KeyCache;
+  present(chain: string, key: string): void;
   passwordFor(host: Host): string | undefined;
   connect(): Promise<Connection>;
 }
@@ -60,7 +63,11 @@ resolves to, over TLS as `tlsMode` says, each step within
 password, else by the certificate named, else by trust, binding SCRAM
 as `channelBinding` says, and asks for every capability but
 compression, and the attribute `application` if `applicationName` is
-set. A server whose role is not `target` is left. `role` gives the role
+set, naming `database` and `role` where set. A server whose role is not
+`target` is left. A refusal of SQLSTATE 08T01, the database held
+REFUSED, is given at once, and no next host is tried. `present` holds a
+client certificate chain and key in memory, in place of `tls_certificate`
+and `tls_key`, for the connections made after. `role` gives the role
 a connection's session sees: by its SERVER_READ_ONLY status, else by
 INFORMATION_SCHEMA.REPLICAS. `modeConfig` gives the TLS of a mode.
 
@@ -68,8 +75,9 @@ INFORMATION_SCHEMA.REPLICAS. `modeConfig` gives the TLS of a mode.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 08001 | -919 | A setting that cannot be read; a service file that cannot be read, or has no section of the name; no user named; no server kept of several, each named and why; a server not of the role asked |
+| 08001 | -919 | A setting that cannot be read, as a `tls_least_version` of neither version or a `tls_key_exchange` of no group, an unknown one or one twice; a service file that cannot be read, or has no section of the name; no user named; no server kept of several, each named and why; a server not of the role asked |
 | 28000 | -919 | A password over plain TCP; channel binding required that cannot be; no server kept, the last refusing the user |
+| 08T01 | -919 | The database held REFUSED, never retried, no next host tried |
 | 08006 | -919 | A server not reached, or not in time; a TLS handshake that failed; no authority trusted for `verify-ca` or `verify-full`; a certificate named without its key, or a file that cannot be read |
 
 Of one server tried, its own failure is given.
@@ -83,7 +91,7 @@ const settings = Settings.fromUri('turborel://ann@127.0.0.1:7422/?tls_mode=requi
 const conn = await settings.connect();
 console.log(conn.server, conn.authorization, conn.target.kind);
 await conn.terminate();
-// turborel 0.0.0 (alpha) ANN tls
+// turborel 0.1.0 ANN tls
 ```
 
 ## SEE ALSO

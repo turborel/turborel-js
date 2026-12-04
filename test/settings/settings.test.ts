@@ -77,7 +77,7 @@ test('a URI gives its user, hosts and settings', () => {
 test('a malformed URI or setting is refused', () => {
   for (const uri of [
     'other://a@b',
-    'turborel://a@b/db',
+    'turborel://a@b/db/two',
     'turborel://a@b/?colour=red',
     'turborel://a@b/?tls_mode',
     'turborel://a%4@b',
@@ -299,4 +299,47 @@ test('hosts shuffled, and no server kept', () => {
   );
   assert.equal(noneKept([]).sqlstate, '08001');
   assert.deepEqual([roleTold('YES'), roleTold('NO')], ['read-only', 'read-write']);
+});
+
+/** Verifies: [CLIENT The connection URI] [CLIENT Where settings come from] the URI's path names the database, percent-encoded, an empty one or `/` alone none; `database` and `role`, and TURBOREL_DATABASE and TURBOREL_ROLE, give them, none by default. */
+test('a database and a role', () => {
+  const resolved = (uri: string, env: [string, string][] = []): Settings =>
+    Settings.resolveIn(Options.fromUri(uri), environment(env));
+  assert.deepEqual([resolved('turborel://a@b').database, resolved('turborel://a@b').role], [undefined, undefined]);
+  assert.equal(resolved('turborel://a@b/').database, undefined);
+  assert.equal(resolved('turborel://a@b/sales').database, 'sales');
+  assert.equal(resolved('turborel://a@b/s%C3%A4les?role=clerk').database, 'säles');
+  assert.equal(resolved('turborel://a@b/?role=clerk').role, 'clerk');
+  const env = resolved('turborel://a@b', [
+    ['TURBOREL_DATABASE', 'hr'],
+    ['TURBOREL_ROLE', 'auditor'],
+  ]);
+  assert.deepEqual([env.database, env.role], ['hr', 'auditor']);
+  assert.ok(ENVIRONMENT.some(([name]) => name === 'TURBOREL_DATABASE'));
+});
+
+/** Verifies: [CLIENT Connecting] [CLIENT Where settings come from] TLS 1.3 alone unless `tls_least_version` is 1.2; `tls_key_exchange` the groups in order, in any case; a version of neither, or a list of no group, an unknown one or one twice refused (08001); a certificate held in memory presented, replaced for the connections after. */
+test('the TLS offered', () => {
+  const tls = (query: string): Settings =>
+    Settings.resolveIn(Options.fromUri(`turborel://a@b/?${query}`), environment());
+  const plain = tls('tls_mode=require').tls;
+  assert.deepEqual(
+    [plain.leastVersion, plain.keyExchange],
+    ['1.3', ['X25519MLKEM768', 'X25519', 'SECP256R1', 'SECP384R1']],
+  );
+  const named = tls('tls_least_version=1.2&tls_key_exchange=mlkem1024,SECP384R1').tls;
+  assert.deepEqual([named.leastVersion, named.keyExchange], ['1.2', ['MLKEM1024', 'SECP384R1']]);
+  for (const wrong of [
+    'tls_least_version=1.1',
+    'tls_key_exchange=',
+    'tls_key_exchange=X448',
+    'tls_key_exchange=X25519,x25519',
+  ]) {
+    assert.throws(() => tls(wrong), unable, wrong);
+  }
+  const held = tls('tls_mode=require');
+  assert.equal(held.tls.identity, undefined);
+  held.present('CHAIN', 'KEY');
+  held.present('CHAIN2', 'KEY2');
+  assert.deepEqual(held.tls.identity, { chain: 'CHAIN2', key: 'KEY2' });
 });

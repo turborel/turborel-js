@@ -6,11 +6,12 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
+import { Trust } from '../../src/auth/mechanism.js';
 import type { Connection } from '../../src/session/connection.js';
 import { role } from '../../src/settings/failover.js';
 import { Options } from '../../src/settings/options.js';
@@ -121,6 +122,19 @@ test('a client certificate by settings', async (t) => {
   await assert.rejects(settings(`${base}&tls_key=${encodeURIComponent(join(scratch, 'none.pem'))}`).connect());
 });
 
+/** Verifies: [CLIENT Connecting] a client certificate chain and key held in memory, presented in place of `tls_certificate` and `tls_key`, never read from a file, replaced for the connections made after. */
+test('a client certificate held in memory', async (t) => {
+  const s = live(t);
+  if (s === undefined) return;
+  const held = settings(`turborel://ann@${AT}/?tls_mode=require`);
+  held.present(readFileSync(s.pki.clientCert, 'utf8'), readFileSync(s.pki.clientKey, 'utf8'));
+  const proved = await held.connect();
+  assert.equal(proved.authorization, 'ANN');
+  await proved.terminate();
+  held.present(readFileSync(s.pki.serverCert, 'utf8'), readFileSync(s.pki.clientKey, 'utf8'));
+  await assert.rejects(held.connect(), 'replaced: a chain not of its key');
+});
+
 /** Verifies: [CLIENT The password file] [CLIENT The service file] a password the settings do not give is the password file's; a service names the settings; one key cache serves every connection the settings make. */
 test('the files, and the key cache', async (t) => {
   if (live(t) === undefined) return;
@@ -155,4 +169,31 @@ test('several servers and roles', async (t) => {
   });
   const balanced = settings(`turborel://ann@127.0.0.1:1,${AT}/?tls_mode=disable&load_balance=random`);
   for (let i = 0; i < 4; i += 1) await (await balanced.connect()).terminate();
+});
+
+/** Verifies: [PROTOCOL Hello 'H'] [CLIENT The connection URI] a database the server does not serve, named by the URI's path, refused before the user is proved with 08004; a role named by `role` set as the session begins, as SET ROLE would, and again by Reset; one not granted refused with 0P000; ChangeUser naming a role. */
+test('a database and a role named', async (t) => {
+  if (live(t) === undefined) return;
+  await assert.rejects(settings(`turborel://ann@${AT}/NOPE?tls_mode=disable`).connect(), isFailure(-919, '08004'));
+  const owner = await settings(`turborel://ann@${AT}/?tls_mode=disable`).connect();
+  await owner.query('CREATE ROLE CLERK');
+  await owner.query('GRANT CLERK TO ANN');
+  await owner.query('COMMIT');
+  const clerk = await settings(`turborel://ann@${AT}/?tls_mode=disable&role=clerk`).connect();
+  const current = await clerk.query('VALUES CURRENT_ROLE');
+  assert.deepEqual(current.kind === 'rows' && current.rows, [['CLERK']]);
+  await clerk.reset();
+  const again = await clerk.query('VALUES CURRENT_ROLE');
+  assert.deepEqual(again.kind === 'rows' && again.rows, [['CLERK']], 'set again by Reset');
+  await clerk.terminate();
+  await assert.rejects(
+    settings(`turborel://ann@${AT}/?tls_mode=disable&role=nope`).connect(),
+    isFailure(-104, '0P000'),
+  );
+  await owner.changeUser('ANN', new Trust(), 'CLERK');
+  const changed = await owner.query('VALUES CURRENT_ROLE');
+  assert.deepEqual(changed.kind === 'rows' && changed.rows, [['CLERK']]);
+  await owner.query('DROP ROLE CLERK CASCADE');
+  await owner.query('COMMIT');
+  await owner.terminate();
 });

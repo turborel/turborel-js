@@ -51,8 +51,7 @@ function prepared(inputs: readonly Parameter[], tail: (w: Writer) => void): Uint
 /** Verifies: [PROTOCOL Capabilities] `parameter-modes` is a capability, the twentieth of version 1's, asked for by default. */
 test('parameter-modes is asked for', () => {
   assert.equal(PARAMETER_MODES, 'parameter-modes');
-  assert.equal(ALL_CAPABILITIES.at(-3), PARAMETER_MODES);
-  assert.equal(ALL_CAPABILITIES.length, 22);
+  assert.equal(ALL_CAPABILITIES.indexOf(PARAMETER_MODES), 19);
   assert.ok(Offer.default().capabilities.includes(PARAMETER_MODES));
 });
 

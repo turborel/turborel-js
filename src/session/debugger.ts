@@ -20,6 +20,7 @@ import type {
   ResumeAction,
   RoutineKind,
 } from '../codec/debug.js';
+import type { TypeName } from '../codec/types.js';
 import type { TurborelError } from '../error.js';
 
 /** A routine a breakpoint is set in: its schema, the debugger's session's default if empty or none, and its specific name, or its name if one routine of its kind has it, or a trigger's name. */
@@ -176,15 +177,35 @@ export class Debugger {
   }
 
   /**
-   * Lets the paused target go on: into, to its next statement in whatever
-   * frame; over, to the next of this frame or one it returns to; out, to
-   * the next of the frame it returns to; or continue, to a breakpoint.
+   * Lets the paused target go on from the pause of number `pause`: into,
+   * to its next statement in whatever frame; over, to the next of this
+   * frame or one it returns to; out, to the next of the frame it returns
+   * to; or continue, to a breakpoint.
    *
+   * @param pause - the pause's number, as its event or `stack` gives it
    * @param action - how it goes on, continue by default
-   * @throws {@link TurborelError} TBD01 (SQLCODE -910) if it is not paused
+   * @throws {@link TurborelError} TBD01 (SQLCODE -910) if it is not paused at that pause, or was resumed from it already
    */
-  async resume(action: ResumeAction = 'continue'): Promise<void> {
-    await this.#done({ what: 'resume', action });
+  async resume(pause: bigint, action: ResumeAction = 'continue'): Promise<void> {
+    await this.#done({ what: 'resume', pause, action });
+  }
+
+  /**
+   * The whole text of a routine's or a trigger's definition, that lines and places count in.
+   *
+   * @param routine - the routine
+   * @param kind - a procedure, a function or a trigger; a procedure by default
+   * @returns its specific name and its text
+   * @throws {@link TurborelError} 42000 (SQLCODE -104) of a routine this user neither owns nor holds DEBUG on
+   */
+  async text(routine: RoutineName, kind: RoutineKind = 'procedure'): Promise<{ routine: TypeName; text: string }> {
+    const d = await this.#debugged({
+      what: 'text',
+      kind,
+      routine: { schema: routine.schema ?? '', name: routine.name },
+    });
+    if (d.what === 'text') return { routine: d.routine, text: d.text };
+    throw this.#lost('text');
   }
 
   /** Tells the running target to pause at its next statement. */

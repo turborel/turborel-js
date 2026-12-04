@@ -35,6 +35,8 @@ const SQLCODE_CONNECTION = -919;
 const UNABLE_TO_CONNECT = '08001';
 /** The SQLSTATE class of a user refused. */
 const REFUSED_CLASS = '28';
+/** SQLSTATE 08T01: the connection refused while the database is held REFUSED, not to be retried. */
+const NOT_RETRIED = '08T01';
 
 /** The multiplier and increment of the generator that orders hosts at random (Knuth's MMIX). */
 const MULTIPLIER = 6_364_136_223_846_793_005n;
@@ -167,7 +169,7 @@ function proof(settings: Settings, host: Host, target: Target): Mechanism {
   const mechanism: Mechanism =
     password !== undefined
       ? new Scram(password, { channelBinding: settings.channelBinding, cache: settings.keyCache })
-      : settings.tls.certificate === undefined
+      : settings.tls.certificate === undefined && settings.tls.identity === undefined
         ? new Trust()
         : new Certificate();
   if (settings.channelBinding === 'require' && !(mechanism instanceof Scram && target.kind === 'tls')) {
@@ -196,10 +198,12 @@ async function attempt(settings: Settings, host: Host, target: Target): Promise<
   try {
     const mechanism = proof(settings, host, reached);
     if (isPlainTcp(reached)) refuseInTheClear(reached, mechanism);
-    const offer =
+    let offer =
       settings.applicationName === undefined
         ? Offer.default()
         : Offer.default().attribute(APPLICATION, settings.applicationName);
+    if (settings.database !== undefined) offer = offer.ofDatabase(settings.database);
+    if (settings.role !== undefined) offer = offer.withRole(settings.role);
     conn = await logIn(reached, opened, settings.user, mechanism, {
       offer,
       timeouts: { connect: ms, read: undefined },
@@ -255,6 +259,8 @@ export async function connectBy(settings: Settings): Promise<Connection> {
       try {
         return await attempt(settings, host, target);
       } catch (e) {
+        // 08T01: refused, not to be tried again, here or at the next host.
+        if (e instanceof TurborelError && e.sqlstate === NOT_RETRIED) throw e;
         tried.push([at, e instanceof TurborelError ? e : connectionFailure(String(e), e)]);
       }
     }
