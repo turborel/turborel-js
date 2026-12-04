@@ -432,7 +432,7 @@ test('an INSERT of several rows of large objects', async (t) => {
   await conn.terminate();
 });
 
-/** Verifies: [CLIENT Prepared statements] a `?`'s value cut to its type completes with the warning 01004, and the connection tells it: an INSERT's value, and a comparison's operand of a query with ORDER BY or without. */
+/** Verifies: [CLIENT Prepared statements] a `?`'s value cut to its type completes with the warning 01004, and the connection tells it: an INSERT's value, and a comparison's operand cast, of a query with ORDER BY or without; a `?` compared with a column as it is, never cut to the column's length, matches nothing longer and warns nothing. */
 test('a value cut to its parameter warns 01004', async (t) => {
   if (live(t) === undefined) return;
   const conn = await ann();
@@ -449,6 +449,9 @@ test('a value cut to its parameter warns 01004', async (t) => {
     assert.deepEqual(rowsOf(outcome), [['abcde']], order);
     assert.equal(conn.warning, '01004', `a comparison${order}`);
   }
+  const plain = await conn.prepare('SELECT V FROM CUT WHERE V = ?');
+  assert.deepEqual(rowsOf(await conn.execute(plain, ['abcdefgh'])), [], 'compared whole, not cut to the column');
+  assert.equal(conn.warning, undefined, 'and no warning');
   await conn.query('ROLLBACK');
   await conn.terminate();
 });

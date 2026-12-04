@@ -42,8 +42,9 @@ stands for several declared types: an INTEGER column's is an exact
 numeric type of precision 10 and scale 0. The server tells each
 column's declared type too, as a connection asks by default, and
 `columnType(column)` gives it, INTEGER, or the type the tag says where
-the server did not tell it. A value cut to its parameter's type, as a
-string longer than its column's, completes with the warning 01004.
+the server did not tell it. A value an INSERT cuts to its column's
+type, as a string longer than the column's, completes with the warning
+01004; one compared with a column is compared whole, never cut.
 
 A CALL's parameters are its inputs alone. Its columns are one for each
 `?` of an OUT or INOUT parameter, in the procedure's parameter order, so

@@ -115,8 +115,10 @@ Each statement's completion leaves `rowsAffected`, `lastGenerated`,
 the server granted `row-counts`, `generated-values`, `commit-position`
 and `conditions`. `setQueryAttributes` sets attributes each later Query
 and Execute carries, once the server granted `query-attributes`. A
-parameter's value cut to its type, as a string longer than its
-column's, completes with the warning 01004, which `warning` gives.
+parameter's value an INSERT cuts to its column's type, as a string
+longer than the column's, completes with the warning 01004, which
+`warning` gives; one compared with a column is compared whole, never
+cut, and one longer than the longest string is refused with 07006.
 
 ## ERRORS
 
