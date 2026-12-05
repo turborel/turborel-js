@@ -359,15 +359,12 @@ const READERS: Readonly<Partial<Record<number, (r: Reader) => Value>>> = {
  *
  * @param r - the reader
  * @returns it
- * @throws {@link TurborelError} 08006 for a tag of no value, or a body cut short; TB916 for a body its reader cannot take, the message read whole, tags 18 and 19 among them
+ * @throws {@link TurborelError} 08006 for a tag of no value, 18 and 19 among them, or a body cut short; TB916 for a body its reader cannot take, the message read whole
  */
 export function readValue(r: Reader): Value {
   const t = r.u8();
   const read = READERS[t];
-  if (t === tag.CLOB || t === tag.BLOB) {
-    // The server's stored form of a large object, never sent (RULES.md D8).
-    throw r.damaged(`value tag ${String(t)} is a large object's stored form, which no reply carries`);
-  }
-  if (read === undefined) throw r.corrupt('no value has this tag');
+  // Tags 18 and 19 are the large object types', no value's: a large object's value is tag 20 or 21.
+  if (read === undefined || t === tag.CLOB || t === tag.BLOB) throw r.corrupt('no value has this tag');
   return read(r);
 }

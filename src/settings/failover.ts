@@ -23,6 +23,7 @@ import { SQLSTATE_INVALID_AUTHORIZATION } from '../auth/scram-exchange.js';
 import { TurborelError, connectionFailure } from '../error.js';
 import { SERVER_READ_ONLY } from '../session/capabilities.js';
 import { logIn, refuseInTheClear } from '../session/connect.js';
+import { servesNothing } from '../session/requests.js';
 import type { Connection } from '../session/connection.js';
 import { APPLICATION, Offer } from '../session/told.js';
 import { type TlsConfig } from '../tls/config.js';
@@ -289,16 +290,48 @@ async function roundOf(settings: Settings): Promise<Connection | [string, Turbor
         tried.push([at, target]);
         continue;
       }
+      const passed = settings.gone.get(placeOf(target));
+      if (passed !== undefined) {
+        tried.push([at, passed]);
+        continue;
+      }
       try {
-        return await attempt(settings, host, target);
+        return goneAs(await attempt(settings, host, target), settings, target);
       } catch (e) {
         // 08T01: refused, not to be tried again, here or at the next host.
         if (e instanceof TurborelError && e.sqlstate === NOT_RETRIED) throw e;
-        tried.push([at, e instanceof TurborelError ? e : connectionFailure(String(e), e)]);
+        const failure = e instanceof TurborelError ? e : connectionFailure(String(e), e);
+        if (servesNothing(failure)) settings.gone.set(placeOf(target), failure);
+        tried.push([at, failure]);
       }
     }
   }
   return tried;
+}
+
+/**
+ * Where `target` is: its address and port, or its path.
+ *
+ * @param target - the target
+ * @returns the place, as `Settings.gone` keys it
+ */
+function placeOf(target: Target): string {
+  return target.kind === 'local' ? target.path : `${target.host}:${String(target.port)}`;
+}
+
+/**
+ * `conn`, its server passed by `settings` from then on should it come to serve nothing.
+ *
+ * @param conn - a connection made by `settings`
+ * @param settings - the settings
+ * @param target - where it reached
+ * @returns the connection
+ */
+function goneAs(conn: Connection, settings: Settings, target: Target): Connection {
+  conn.whenLost((failure) => {
+    if (servesNothing(failure)) settings.gone.set(placeOf(target), failure);
+  });
+  return conn;
 }
 
 /**

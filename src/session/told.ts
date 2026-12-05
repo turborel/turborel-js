@@ -13,7 +13,7 @@
 
 import { ALL_CAPABILITIES, COMPRESSION, QUERY_ATTRIBUTES } from './capabilities.js';
 import { DEFAULT_THRESHOLD } from '../codec/compress.js';
-import type { Completion } from '../codec/replies.js';
+import type { Completion, Reply } from '../codec/replies.js';
 import type { Attribute } from '../codec/tail.js';
 import type { Diagnostics } from '../error.js';
 import type { DebugEvent } from '../codec/debug.js';
@@ -182,4 +182,18 @@ export class Told {
   carried(): readonly Attribute[] {
     return this.has(QUERY_ATTRIBUTES) ? this.attributes : [];
   }
+}
+
+/**
+ * The notice of a Notice reply.
+ *
+ * @param reply - the reply
+ * @returns the notice
+ */
+export function noticeOf(reply: Extract<Reply, { kind: 'notice' }>): Notice {
+  return {
+    sqlstate: reply.sqlstate,
+    message: reply.message,
+    ...(reply.diagnostics === undefined ? {} : { diagnostics: reply.diagnostics }),
+  };
 }

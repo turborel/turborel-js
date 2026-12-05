@@ -197,6 +197,25 @@ test('large objects', () => {
   assert.throws(() => new LobLocator('binary', 1, { octets: -1n, characters: 0n }), isFailure(-910, 'TB910'));
 });
 
+/** Verifies: [PROTOCOL Values] the encoder writes no value of tag 18 or 19, the large object types': a large object goes by tag 20 or 21, alone or within an array or row, and a plain object posing as one of tag 18 or 19 is refused, nothing written (Turborel's RULES.md D3531). */
+test('no value is written with tag 18 or 19', () => {
+  const lobs: Value[] = [
+    new Lob('a'),
+    new Lob(Uint8Array.of(1)),
+    new LobLocator('binary', 1, { octets: 1n, characters: 0n }),
+  ];
+  for (const v of lobs) assert.ok([20, 21].includes(bytesOf(v)[0] ?? 0));
+  assert.deepEqual(bytesOf([new Lob('a')]).subarray(0, 6), Uint8Array.of(16, 1, 0, 0, 0, 20));
+  assert.deepEqual(bytesOf(new SqlRow([new Lob('a')])).subarray(0, 6), Uint8Array.of(17, 1, 0, 0, 0, 20));
+  for (const forged of [
+    { tag: 18, data: 'a' },
+    { tag: 19, data: Uint8Array.of(1) },
+    { kind: 'character', data: 'a' },
+  ]) {
+    assert.throws(() => bytesOf(forged as unknown as Value), isFailure(-910, 'TB910'));
+  }
+});
+
 /** Verifies: [PROTOCOL Values] a reference is bytes, an XML value its serialization as CONTENT, a string. */
 test('references and XML', () => {
   assert.deepEqual(bytesOf(new Reference(Uint8Array.of(9))), Uint8Array.of(24, 1, 0, 0, 0, 9));
@@ -236,13 +255,11 @@ test('JSON values travel as their tree', () => {
   assert.throws(() => valueOf([25, 1, 0, 0, 0, 1]), isFailure(-916, 'TB916'), 'no root');
 });
 
-/** Verifies: [PROTOCOL Values] a tag of no value fails the connection; tags 18 and 19, a large object's stored form, fail as a value that cannot be taken (RULES.md D8); a JavaScript value the protocol carries none of is never written. */
+/** Verifies: [PROTOCOL Values] a tag of no value fails the connection, tags 18 and 19, the large object types', among them, a large object held whole or kept; a JavaScript value the protocol carries none of is never written. */
 test('values of no tag are refused', () => {
-  for (const t of [28, 99]) {
-    assert.throws(() => valueOf([t]), isConnectionFailure, String(t));
-  }
-  for (const t of [18, 19]) {
-    assert.throws(() => valueOf([t]), isFailure(-916, 'TB916'), String(t));
+  for (const t of [18, 19, 28, 99]) {
+    assert.throws(() => valueOf([t, 0, 1, 0, 0, 0, 0x61]), isConnectionFailure, String(t));
+    assert.throws(() => valueOf([t, 1, ...new Array<number>(24).fill(0)]), isConnectionFailure, String(t));
   }
   for (const v of [undefined, new Date(0), new Map(), Symbol('x'), () => 1]) {
     assert.throws(() => bytesOf(v as unknown as Value), isFailure(-910, 'TB910'));

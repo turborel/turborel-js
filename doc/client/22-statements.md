@@ -20,7 +20,10 @@ interface Sink {
   rows(rows: readonly (readonly Value[])[]): void | Promise<void>;
 }
 interface Batch { rows: readonly (readonly Value[])[]; more: boolean }
-interface CursorOptions { rows?: number; cursor?: number }
+interface CursorOptions { rows?: number; cursor?: number; scroll?: boolean; orientation?: Orientation }
+type Orientation =
+  | { to: 'prior' | 'first' | 'last' }
+  | { to: 'absolute' | 'relative'; n: bigint };
 interface Ran { outcomes: readonly Outcome[]; failure?: TurborelError }
 
 interface Column {
@@ -89,6 +92,15 @@ cursor's transaction ends as the cursor does. A cursor numbered other
 than 0 needs `cursors`; `describe` and `describeCursor` need `describe`.
 `deallocate` lets a statement go.
 
+Granted `scroll`, an extension, `openCursor` with `scroll` opens a
+query's cursor scrollable: read-only, open past its last row until
+`close` or the transaction's end. A `fetch` with an `orientation` moves
+it first, to the row before, the first, the last, the `n`th (from the
+last if negative) or `n` rows on (back if negative), and that row is
+the first it gives. A move off either end gives no row, and leaves the
+cursor there and open; `more` says whether the move found a row. A
+fetch that fails leaves the cursor where it was.
+
 A statement's `parameters` are the ones `execute` takes values for, of a
 CALL not those of OUT parameters. `dynamicParameters` gives every `?` in
 the order written, OUT ones too: its type and, of a CALL, the mode, IN,
@@ -126,6 +138,7 @@ cut, and one longer than the longest string is refused with 07006.
 |---|---|---|
 | 07001 | -921 | Values not one for each parameter |
 | 24000 | -501 | A cursor opened again, fetched or closed when not open; a statement deallocated while its cursor is open |
+| 42000 | -103 | A fetch with an `orientation` of a cursor not opened with `scroll`, the cursor left open as it was |
 | 26000 | -921 | A statement deallocated, or never prepared |
 | 08006 | -919 | A request of a capability not granted, refused before it is sent; a reply out of turn, which loses the connection |
 | 2200W | -301 | An XML value with no serialization, as the fetch that sends it fails |

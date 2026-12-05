@@ -23,7 +23,9 @@ import { CONNECT_WITHIN } from '../session/link.js';
 import type { TlsFiles, TlsMode } from '../tls/modes.js';
 import { DEFAULT_KEY_EXCHANGE, keyExchange } from '../tls/offer.js';
 import { DEFAULT_PORT } from '../transport/target.js';
+import { MAX_ATTRIBUTE_VALUE } from '../codec/tail.js';
 import type { Connection } from '../session/connection.js';
+import type { TurborelError } from '../error.js';
 
 /** The host connected to when none is named. */
 export const DEFAULT_HOST = 'localhost';
@@ -125,6 +127,22 @@ function hosts(names: string, ports: string): Host[] {
 }
 
 /**
+ * A connection attribute's value, within the protocol's bounds, as the server would fail the connection of a Hello past them.
+ *
+ * @param key - the setting
+ * @param text - its text
+ * @returns the text
+ * @throws {@link TurborelError} 08001 past 1024 bytes, before any connection is made
+ */
+function attributeValue(key: string, text: string): string {
+  const n = new TextEncoder().encode(text).byteLength;
+  if (n > MAX_ATTRIBUTE_VALUE) {
+    throw invalid(`${key} is ${String(n)} bytes, past a connection attribute's ${String(MAX_ATTRIBUTE_VALUE)}`);
+  }
+  return text;
+}
+
+/**
  * The time `text` is, in whole seconds, as milliseconds; 0 for no limit.
  *
  * @param key - the setting
@@ -176,6 +194,8 @@ export class Settings {
   readonly role: string | undefined;
   /** The SCRAM keys of its connections, so a reconnection skips their derivation. */
   readonly keyCache = new KeyCache();
+  /** Each server found serving nothing, TBS01 or TBR04, by where it is, and why: passed for the next host from then on. */
+  readonly gone = new Map<string, TurborelError>();
 
   /**
    * The settings `options` give, laid already, the defaults for the rest.
@@ -203,7 +223,7 @@ export class Settings {
       (k, t) => word(k, t, ['disable', 'prefer', 'require'] as const),
       undefined,
     );
-    this.applicationName = get('application_name');
+    this.applicationName = read('application_name', attributeValue, undefined);
     this.connectTimeout = read('connect_timeout', seconds, CONNECT_WITHIN);
     this.passfile = get('passfile') ?? atHome(DEFAULT_PASSFILE);
     this.target = read('target', (k, t) => word(k, t, ['any', 'read-write', 'read-only'] as const), 'any');

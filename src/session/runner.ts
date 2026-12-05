@@ -266,6 +266,7 @@ export class Runner extends Link {
       rows: options.rows ?? 0,
       ends: options.ends,
       attributes: this.told.carried(),
+      ...(options.scroll === true ? { scroll: true } : {}),
     });
   }
 
@@ -283,6 +284,7 @@ export class Runner extends Link {
       statement: statement.number,
       cursor: options.cursor ?? 0,
       rows: options.rows ?? 0,
+      ...(options.orientation === undefined ? {} : { orientation: options.orientation }),
     });
     return this.#rows();
   }

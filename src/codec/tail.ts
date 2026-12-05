@@ -41,6 +41,10 @@ export const CALLED = 20;
 export const DATABASE = 21;
 /** Tag 22: role, the role a Hello's or a ChangeUser's session sets. */
 export const ROLE = 22;
+/** Tag 23: scroll, a query's cursor opened scrollable, of Execute. */
+export const SCROLL = 23;
+/** Tag 24: orientation, where a scrollable cursor moves before a Fetch sends rows. */
+export const ORIENTATION = 24;
 
 /** The most attributes a message takes. */
 export const MAX_ATTRIBUTES = 32;

@@ -253,6 +253,28 @@ test('which failures end the connection', () => {
   assert.equal(endsConnection(failure(-919, '28000')), true);
   assert.equal(endsConnection(failure(-104, '28000')), false, "a statement's 28000 leaves it");
   assert.equal(endsConnection(failure(-103, '42000')), false);
+  assert.equal(endsConnection(failure(-917, 'TBS01')), true, 'a database fenced serves nothing more');
+});
+
+/** Verifies: [PROTOCOL Errors and notices] a statement refused with TBS01, its database's store taken by a newer opener, is given whole (-917), and the connection is dropped as lost: nothing more is sent on it, nor retried, and a pool takes it back no more. */
+test('a database fenced loses its connection', async () => {
+  let more = false;
+  const s = await server(async (peer) => {
+    await hello(peer);
+    peer.ready();
+    await peer.frame();
+    peer.error(new TurborelError(-917, 'TBS01', 'the database is fenced: a newer opener took its store'));
+    more = await peer.frame().then(
+      () => true,
+      () => false,
+    );
+  });
+  const conn = await connectTo(s.target, 'ann', new Trust());
+  await assert.rejects(conn.query('SELECT 1 FROM T'), isFailure(-917, 'TBS01'));
+  assert.equal(conn.isLost, true);
+  await assert.rejects(conn.query('SELECT 1 FROM T'), isFailure(-917, 'TBS01'), 'its failure given again');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(more, false, 'nothing sent after it');
 });
 
 /** Verifies: [CLIENT Timeouts] each step of the login waits at most the connect timeout, 30 seconds unless told; a wait that runs out loses the connection. */
@@ -421,8 +443,6 @@ function badValues(): [string, Replies, string][] {
     ['damaged JSON', queried([[25, 2, 0, 0, 0, 1, 12]]), 'TB916'],
     ['JSON too deep', queried([[25, ...u32le(deep.length + 1), 1, ...deep]]), '0A000'],
     ['a units byte of 9', queried([[14, 1]], units), 'TB916'],
-    ['value tag 18', queried([[18]]), 'TB916'],
-    ['value tag 19', queried([[19]]), 'TB916'],
     ['a malformed condition', [['K', badCondition(false)]], 'TB916'],
     [
       'a condition, more to come',
@@ -435,7 +455,7 @@ function badValues(): [string, Replies, string][] {
   ];
 }
 
-/** Verifies: [PROTOCOL Values and fields] [CLIENT Running statements] a reply whose frame is whole but holds a value the driver cannot take, a truth byte not 0 or 1, damaged JSON, JSON nested past 128, a units byte not 0 or 1, value tags 18 and 19 or a malformed condition, fails its request alone with the value's error (TB916, or 0A000 past a limit), the rest of its replies read past, so the next request takes its own reply and the connection goes on. */
+/** Verifies: [PROTOCOL Values and fields] [CLIENT Running statements] a reply whose frame is whole but holds a value the driver cannot take, a truth byte not 0 or 1, damaged JSON, JSON nested past 128, a units byte not 0 or 1 or a malformed condition, fails its request alone with the value's error (TB916, or 0A000 past a limit), the rest of its replies read past, so the next request takes its own reply and the connection goes on. */
 test('a reply value that cannot be taken fails its request alone', async () => {
   for (const [why, replies, sqlstate] of badValues()) {
     const s = await server(async (peer) => {

@@ -107,7 +107,10 @@ within the connect timeout. A server that cannot be reached, refuses the
 user, or is not of the role asked is passed for the next. With none
 kept, the failure names each address and why (SQLSTATE 08001; 28000 if
 the last refused the user). A refusal of 08T01, the database held REFUSED, is given at
-once, no server after it tried. A round that kept none, one server
+once, no server after it tried. A server refusing with TBS01, its
+database's store taken by a newer opener, or TBR04, a member removed
+from its group, is passed for the next, then and by every later
+connection of those settings. A round that kept none, one server
 refusing with 08T02 as its database is opened again, as a replica's
 node taking over, is made again after a wait, twice the one before and
 at least as long as the round took, while the connect timeout from the

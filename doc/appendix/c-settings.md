@@ -14,7 +14,7 @@ one; what it says; and its default. Then a pool's settings.
 | `password` | TURBOREL_PASSWORD | The user's password | the password file's |
 | `tls_mode` | TURBOREL_TLS_MODE | `disable`, `prefer`, `require`, `verify-ca` or `verify-full`; a Unix socket or a named pipe uses no TLS whatever the mode | `verify-full` |
 | `channel_binding` | | `disable`, `prefer` or `require` | `require` for SCRAM over TLS that `verify-ca` or `verify-full` verifies, else `prefer` |
-| `application_name` | TURBOREL_APPLICATION_NAME | The program's name, sent as the connection attribute `application` | none |
+| `application_name` | TURBOREL_APPLICATION_NAME | The program's name, sent as the connection attribute `application`, at most 1024 bytes | none |
 | `connect_timeout` | TURBOREL_CONNECT_TIMEOUT | Whole seconds each step of connecting waits; 0 for no limit | 30 |
 | `service` | TURBOREL_SERVICE | The section of the service file to read | none |
 | `service_file` | TURBOREL_SERVICE_FILE | The service file | `~/.turborel_service.conf` |

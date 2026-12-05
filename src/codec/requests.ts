@@ -20,6 +20,8 @@ import {
   DATABASE,
   ROLE,
   writeText,
+  ORIENTATION,
+  SCROLL,
 } from './tail.js';
 import { LOB_BINARY, LOB_CHARACTER } from './tags.js';
 import { writeValues } from './value-codec.js';
@@ -70,8 +72,15 @@ export type Request =
       readonly rows: number;
       readonly ends: boolean;
       readonly attributes: readonly Attribute[];
+      readonly scroll?: boolean;
     }
-  | { readonly kind: 'fetch'; readonly statement: number; readonly cursor: number; readonly rows: number }
+  | {
+      readonly kind: 'fetch';
+      readonly statement: number;
+      readonly cursor: number;
+      readonly rows: number;
+      readonly orientation?: Orientation;
+    }
   | { readonly kind: 'close'; readonly statement: number; readonly cursor: number }
   | { readonly kind: 'deallocate'; readonly statement: number }
   | { readonly kind: 'lob'; readonly lob: LobRequest }
@@ -106,6 +115,30 @@ export interface ColumnCells {
   readonly text: Uint8Array;
 }
 
+/** Where a scrollable cursor moves before a Fetch sends rows: the row before, the first, the last, the `n`th (from the last if negative), or `n` rows on (back if negative). */
+export type Orientation =
+  { readonly to: 'prior' | 'first' | 'last' } | { readonly to: 'absolute' | 'relative'; readonly n: bigint };
+
+/** Each orientation's code. */
+const ORIENTATIONS: Readonly<Record<Orientation['to'], number>> = {
+  prior: 1,
+  first: 2,
+  last: 3,
+  absolute: 4,
+  relative: 5,
+};
+
+/**
+ * Writes an orientation: its code, then of ABSOLUTE and RELATIVE an `i64`.
+ *
+ * @param w - the writer
+ * @param o - the orientation
+ */
+function writeOrientation(w: Writer, o: Orientation): void {
+  w.u8(ORIENTATIONS[o.to]);
+  if (o.to === 'absolute' || o.to === 'relative') w.i64(o.n);
+}
+
 /** Writes the body of a request of kind `K`, and gives its kind's octet. */
 type BodyWriter<K extends Request['kind']> = (w: Writer, q: Extract<Request, { kind: K }>) => number;
 
@@ -131,9 +164,14 @@ const WRITERS: { readonly [K in Request['kind']]: BodyWriter<K> } = {
     w.u32(q.rows).flag(q.ends);
     writeAttributes(w, q.attributes);
     writeNumber(w, CURSOR, q.cursor);
+    writeMark(w, SCROLL, q.scroll === true);
     return REQUEST.EXECUTE;
   },
-  fetch: (w, q) => (writeNumber(w.u32(q.statement).u32(q.rows), CURSOR, q.cursor), REQUEST.FETCH),
+  fetch: (w, q) => {
+    writeNumber(w.u32(q.statement).u32(q.rows), CURSOR, q.cursor);
+    if (q.orientation !== undefined) writeOrientation(w.u8(ORIENTATION), q.orientation);
+    return REQUEST.FETCH;
+  },
   close: (w, q) => (writeNumber(w.u32(q.statement), CURSOR, q.cursor), REQUEST.CLOSE),
   deallocate: (w, q) => (w.u32(q.statement), REQUEST.DEALLOCATE),
   lob: (w, q) => (writeLob(w, q.lob), REQUEST.LOB),

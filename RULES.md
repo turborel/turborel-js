@@ -459,16 +459,6 @@ each such place is listed here, so the reference can be fixed. Where
 turborel-client is inconsistent with itself, every Turborel driver
 follows one rule, the same in all nine, listed here too:
 
-- Value tags 18 and 19, the server's stored form of a large object,
-  never sent on the wire, are refused as a value the driver cannot take:
-  SQLCODE -916 and SQLSTATE TB916, the request failed alone, the rest
-  of its replies read past and the connection kept, as for any value
-  whose body its reader cannot take (`[PROTOCOL Values and fields]`).
-  turborel-protocol's reader takes them.
-- Attributes past their bounds, more than 32 or a name or value too
-  long, are refused before they are sent (-919, 08006), and the
-  connection goes on. turborel-client sends them, and the server then
-  fails the connection.
 - Value tags 5, 7, 10 and 12, the tags of CHARACTER VARYING, BINARY
   VARYING and the zoned time and timestamp types, are read as value
   tags 1, 6, 9 and 11, as turborel-protocol's reader takes them; the

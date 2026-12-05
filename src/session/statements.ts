@@ -14,6 +14,7 @@ import type { Value } from '../codec/values.js';
 import type { TurborelError } from '../error.js';
 import { type Called, type DynamicParameter, dynamicParameters } from '../codec/called.js';
 import type { TypeName } from '../codec/types.js';
+import type { Orientation } from '../codec/requests.js';
 
 /** What a statement gave: a query's columns and rows, or another statement's completion. */
 export type Outcome =
@@ -64,6 +65,10 @@ export interface CursorOptions {
   readonly rows?: number;
   /** The cursor's number: 0, the default, unless `cursors` was granted. */
   readonly cursor?: number;
+  /** Of `openCursor`: opened scrollable, once the server granted `scroll`. */
+  readonly scroll?: boolean;
+  /** Of `fetch`: where a scrollable cursor moves before its rows are sent; none, the next row. */
+  readonly orientation?: Orientation;
 }
 
 /** What a request of several statements gave: each outcome in order, and the failure of the one that stopped the rest. */

@@ -136,6 +136,39 @@ test('cursors', async (t) => {
   await client.commit();
 });
 
+/** Verifies: [CLIENT Prepared statements] [PROTOCOL Fetch 'F'] a scrollable cursor of a prepared query moved Next, Prior, First, Last, Absolute(j) and Relative(j), the row moved to given first; a move off either end gives none, the cursor open; a Fetch moving a cursor not scrollable fails 42000, the cursor left as it was (C-SCROLL-1, P-SCROLL-1 to P-SCROLL-4). */
+test('scrollable cursors', async (t) => {
+  if (live(t) === undefined) return;
+  await using client = await withTable('SCR', 5);
+  const all = await client.prepare('SELECT ID FROM SCR ORDER BY ID');
+  await using cursor = await all.cursor([], { scroll: true });
+  assert.equal(cursor.scrollable, true);
+  const at = async (move: Promise<readonly unknown[] | undefined>): Promise<unknown> => (await move)?.[0];
+  assert.deepEqual([await at(cursor.next()), await at(cursor.next()), await at(cursor.last())], [1n, 2n, 5n]);
+  assert.equal(await at(cursor.next()), undefined, 'past the last');
+  assert.deepEqual([await at(cursor.prior()), await at(cursor.first())], [5n, 1n], 'still open');
+  assert.equal(await at(cursor.prior()), undefined, 'before the first');
+  const moves = [cursor.absolute(-2n), cursor.relative(-2n), cursor.relative(1n), cursor.absolute(4n)];
+  const rows: unknown[] = [];
+  for (const move of moves) rows.push(await at(move));
+  assert.deepEqual(rows, [4n, 2n, 3n, 4n]);
+  assert.equal(await at(cursor.absolute(9n)), undefined);
+  await cursor.close();
+  const conn = client.connection;
+  const forward = await conn.prepare('SELECT ID FROM SCR ORDER BY ID');
+  assert.deepEqual((await conn.openCursor(forward, [], { rows: 2 })).rows, [[1n], [2n]]);
+  await assert.rejects(conn.fetch(forward, { rows: 1, orientation: { to: 'first' } }), isFailure(-103, '42000'));
+  assert.deepEqual((await conn.fetch(forward, { rows: 1 })).rows, [[3n]], 'open as it was');
+  await conn.close(forward);
+  assert.deepEqual((await conn.openCursor(forward, [], { rows: 2, scroll: true })).rows, [[1n], [2n]]);
+  const back = await conn.fetch(forward, { rows: 2, orientation: { to: 'prior' } });
+  assert.deepEqual(back, { rows: [[1n], [2n]], more: true }, 'moved, then the next rows');
+  await conn.close(forward);
+  await conn.deallocate(forward);
+  await all.close();
+  await client.commit();
+});
+
 /** Verifies: [DESIGN] D2 transactions: a transaction's work committed as it succeeds, rolled back as it fails; autocommit. */
 test('transactions', async (t) => {
   if (live(t) === undefined) return;

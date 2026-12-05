@@ -78,6 +78,7 @@ export { CONNECT_WITHIN, Connection, DEFAULT_TIMEOUTS, TERMINATE_WITHIN, VERSION
 export type { OpenOptions, Timeouts } from './session/connection.js';
 export { Statement } from './session/statements.js';
 export type { Batch, CursorOptions, Outcome, Ran, Sink, Streamed } from './session/statements.js';
+export type { Orientation } from './codec/requests.js';
 export { APPLICATION, KEPT_NOTICES, Offer } from './session/told.js';
 export type { Notice, NoticeHandler } from './session/told.js';
 export { channelOf } from './tls/channel.js';

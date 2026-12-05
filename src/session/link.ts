@@ -13,7 +13,7 @@
 import * as cap from './capabilities.js';
 import { capabilitiesOf, endsConnection } from './requests.js';
 import type { Offer } from './told.js';
-import { type Notice, Told } from './told.js';
+import { Told, noticeOf } from './told.js';
 import { compressFrames, received } from '../codec/compress.js';
 import { HEADER_BYTES, MAX_BODY, decodeHeader } from '../codec/frame.js';
 import { type Reply, completedHead, decodeReply, endsRequest } from '../codec/replies.js';
@@ -55,6 +55,7 @@ export class Link {
   #key: Uint8Array | undefined;
   #compressFrom: number | undefined;
   #lost: TurborelError | undefined;
+  #whenLost: ((failure: TurborelError) => void) | undefined;
   #active = false;
   #copying = false;
   #warning: string | undefined;
@@ -432,9 +433,17 @@ export class Link {
    * @returns the failure that lost it, the first
    */
   #lostBy(failure: TurborelError): TurborelError {
-    this.#lost ??= failure;
+    if (this.#lost === undefined) {
+      this.#lost = failure;
+      this.#whenLost?.(failure);
+    }
     this.#stream.destroy();
     return failure;
+  }
+
+  /** @param then - called once, with the failure, as the connection is lost (a later layer's entry) */
+  whenLost(then: (failure: TurborelError) => void): void {
+    this.#whenLost = then;
   }
 
   /**
@@ -582,18 +591,4 @@ export class Link {
   toString(): string {
     return `Connection(${this.#authorization}${this.isLost ? ', lost' : ''})`;
   }
-}
-
-/**
- * The notice of a Notice reply.
- *
- * @param reply - the reply
- * @returns the notice
- */
-function noticeOf(reply: Extract<Reply, { kind: 'notice' }>): Notice {
-  return {
-    sqlstate: reply.sqlstate,
-    message: reply.message,
-    ...(reply.diagnostics === undefined ? {} : { diagnostics: reply.diagnostics }),
-  };
 }

@@ -15,6 +15,7 @@ import { TurborelError } from '../../src/error.js';
 import { again, pause, role } from '../../src/settings/failover.js';
 import { Options } from '../../src/settings/options.js';
 import { Settings } from '../../src/settings/settings.js';
+import { Pool } from '../../src/pool/pool.js';
 import { Peer, scripted } from '../support/fake-server.js';
 import { isFailure } from '../support/failures.js';
 
@@ -270,21 +271,126 @@ test('the connect timeout', async () => {
   assert.ok(Date.now() - began < 5000);
 });
 
+/** The column of INFORMATION_SCHEMA.REPLICAS's role. */
+const ROLE_COLUMN = {
+  name: 'ROLE',
+  type: { kind: 'varying', length: 10, units: 'characters' },
+  notNull: false,
+} as const;
+
+/**
+ * Servers on loopback, each counting the connections it takes: one refusing the login with `sqlstate`, one refusing the read of its role, and one a primary.
+ *
+ * @param sqlstate - TBS01 or TBR04
+ * @returns their ports, and the connections each took
+ */
+async function servingNothing(sqlstate: string): Promise<{ ports: number[]; taken: number[] }> {
+  const taken = [0, 0, 0];
+  const refusal = new TurborelError(-917, sqlstate, 'the database serves nothing');
+  const atLogin = await listen((socket) => {
+    taken[0] = (taken[0] ?? 0) + 1;
+    const peer = new Peer(socket);
+    void (async () => {
+      await peer.frame();
+      peer.error(refusal);
+    })().catch(() => undefined);
+  });
+  const atRole = await listen((socket) => {
+    taken[1] = (taken[1] ?? 0) + 1;
+    serve(socket, async (peer) => {
+      await peer.frame();
+      peer.error(refusal);
+    });
+  });
+  const good = await listen((socket) => {
+    taken[2] = (taken[2] ?? 0) + 1;
+    serve(socket, async (peer) => {
+      for (;;) {
+        await peer.frame();
+        peer.description([ROLE_COLUMN]);
+        peer.rows([['PRIMARY']]);
+        peer.complete();
+      }
+    });
+  });
+  return { ports: [atLogin, atRole, good], taken };
+}
+
+/** Verifies: [CLIENT Several servers] a server answering TBS01, its database's store taken by a newer opener, or TBR04, a member removed from its group, as the login is made or as its role is read, is passed for the next host as one gone, and never sent to again by those settings: a later connection, or a pool's next, passes it; with none kept, the failure is 08001 (C-HOSTS-11, C-HOSTS-12). */
+test('a server serving nothing is passed for the next', async () => {
+  for (const sqlstate of ['TBS01', 'TBR04']) {
+    const { ports, taken } = await servingNothing(sqlstate);
+    const hosts = (...at: number[]): string => at.map((p) => `127.0.0.1:${String(p)}`).join(',');
+    const both = settings(`turborel://ann@${hosts(...ports)}/?tls_mode=disable&target=read-write`);
+    for (let n = 0; n < 2; n += 1) {
+      const conn = await both.connect();
+      assert.equal(conn.authorization, 'ANN');
+      conn.destroy();
+    }
+    assert.deepEqual(taken, [1, 1, 2], `${sqlstate}: each passed once found`);
+    const [atLogin = 0] = ports;
+    await assert.rejects(
+      settings(`turborel://ann@${hosts(atLogin, atLogin)}/?tls_mode=disable&connect_timeout=5`).connect(),
+      isFailure(-919, '08001'),
+    );
+    assert.equal(taken[0], 2, 'the address twice, reached once');
+  }
+});
+
+/** Verifies: [CLIENT Several servers] [CLIENT Pools] a pooled connection whose server comes to answer TBS01 or TBR04 is lost, and the pool's next connection is made at the next host, the server not sent to again (C-HOSTS-11, C-HOSTS-12). */
+test("a pool's next connection passes a server serving nothing", async () => {
+  for (const sqlstate of ['TBS01', 'TBR04']) {
+    const taken = [0, 0];
+    const fencing = await listen((socket) => {
+      taken[0] = (taken[0] ?? 0) + 1;
+      serve(socket, async (peer) => {
+        await peer.frame();
+        peer.error(new TurborelError(-917, sqlstate, 'the database serves nothing'));
+      });
+    });
+    const next = await listen((socket) => {
+      taken[1] = (taken[1] ?? 0) + 1;
+      serve(socket, async (peer) => {
+        for (;;) {
+          await peer.frame();
+          peer.complete();
+        }
+      });
+    });
+    const pool = new Pool(
+      settings(`turborel://ann@127.0.0.1:${String(fencing)},127.0.0.1:${String(next)}/?tls_mode=disable`),
+      {
+        check: false,
+      },
+    );
+    const first = await pool.get();
+    await assert.rejects(first.connection.query('VALUES 1'), isFailure(-917, sqlstate));
+    assert.equal(first.connection.isLost, true);
+    await first.release();
+    const second = await pool.get();
+    await second.connection.query('VALUES 1');
+    second.connection.destroy();
+    await second.release();
+    pool.close();
+    assert.deepEqual(taken, [1, 1], `${sqlstate}: the next connection at the next host`);
+  }
+});
+
 /** Verifies: [CLIENT Several servers] a server that tells no SERVER_READ_ONLY has its role read from INFORMATION_SCHEMA.REPLICAS: PRIMARY read-write, another read-only, no row unknown, no table a server alone. */
 test('a role read from REPLICAS', async () => {
   const answers: ((peer: Peer) => void)[] = [
     (peer) => {
-      peer.description([{ name: 'ROLE', type: { kind: 'varying', length: 10, units: 'characters' }, notNull: false }]);
+      peer.description([ROLE_COLUMN]);
       peer.rows([['PRIMARY']]);
       peer.complete();
     },
     (peer) => {
-      peer.description([{ name: 'ROLE', type: { kind: 'varying', length: 10, units: 'characters' }, notNull: false }]);
+      peer.description([ROLE_COLUMN]);
       peer.rows([['BACKUP ']]);
       peer.complete();
     },
     (peer) => {
-      peer.description([{ name: 'ROLE', type: { kind: 'varying', length: 10, units: 'characters' }, notNull: false }]);
+      peer.description([ROLE_COLUMN]);
       peer.complete();
     },
     (peer) => {

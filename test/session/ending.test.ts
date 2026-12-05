@@ -258,3 +258,56 @@ test('a commit in doubt is given whole, never retried', async () => {
   await assert.rejects(client.commit(), inDoubt);
   assert.deepEqual(commits, ['COMMIT', 'COMMIT'], 'once for each');
 });
+
+/** The server's failures that leave the connection: each SQLSTATE, its SQLCODE, and whether its transaction is still active. */
+const KEPT_FAILURES: readonly [string, number, boolean][] = [
+  ['40000', -911, false],
+  ['40001', -911, false],
+  ['40002', -911, false],
+  ['TB911', -911, true],
+  ['TB918', -918, true],
+  ['TB910', -910, true],
+  ['TB912', -912, false],
+  ['TB914', -914, true],
+  ['TB915', -915, false],
+  ['TB916', -916, true],
+  ['25000', -104, true],
+  ['25001', -104, true],
+  ['25006', -104, false],
+];
+
+/** Verifies: [PROTOCOL Errors and notices] a failure of class 40, the transaction rolled back, and TB911, TB918, TB910, TB912, TB914, TB915, TB916 and class 25 are each given whole as the server sent it, never as class 08, by the low-level client and the standard API alike; the connection is kept, the transaction active as the Error's flag says, and the statement never sent again (P-ERRN-13 to P-ERRN-17). */
+test("the server's failures that keep the connection", async () => {
+  const sent: string[] = [];
+  const s = await server(async (peer) => {
+    for (;;) {
+      const frame = await peer.frame();
+      if (frame.kind !== REQUEST.QUERY) {
+        peer.end();
+        return;
+      }
+      const sql = new Reader(frame.body, 'request').string();
+      sent.push(sql);
+      const kept = KEPT_FAILURES.find(([state]) => sql === `FAIL ${state}`);
+      if (kept === undefined) peer.complete({ active: true });
+      else peer.error(new TurborelError(kept[1], kept[0], `failed ${kept[0]}`, { active: kept[2] }));
+    }
+  });
+  const conn = await connectTo(s.target, 'ann', new Trust());
+  const client = new Client(await connectTo(s.target, 'ann', new Trust()));
+  for (const [state, sqlcode, active] of KEPT_FAILURES) {
+    for (const [run, of] of [
+      [(sql: string) => conn.query(sql), conn],
+      [(sql: string) => client.query(sql), client.connection],
+    ] as const) {
+      await run('BEGIN WORK');
+      const before = sent.length;
+      await assert.rejects(run(`FAIL ${state}`), isFailure(sqlcode, state), state);
+      assert.deepEqual([of.isLost, of.inTransaction], [false, active], state);
+      await run('VALUES 1');
+      assert.deepEqual(sent.slice(before), [`FAIL ${state}`, 'VALUES 1'], `${state}: never sent again`);
+    }
+  }
+  conn.destroy();
+  await client.close();
+});

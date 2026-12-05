@@ -22,11 +22,12 @@ Appendix A, SQLSTATE and SQLCODE, lists every one the server sends.
 | 22 | Data exception | A failure of a value, the server's, or the driver's for a value the protocol cannot carry |
 | 23 | Integrity constraint violation | A statement's failure, its diagnostics naming the constraint |
 | 24 | Invalid cursor state | A cursor opened again, or fetched or closed when not open |
+| 25 | Invalid transaction state | A statement refused in the transaction's state, as 25006 of a change in a read-only one; the connection kept, the transaction active as the failure's `active` says |
 | 26 | Invalid SQL statement name | A prepared statement deallocated, or never prepared |
 | 28 | Invalid authorization specification | Credentials refused, which lose a connection being made or changing user |
-| 40 | Transaction rollback | A commit that failed, the transaction rolled back, as 40002 |
+| 40 | Transaction rollback | The transaction rolled back, as 40001 of a serialization failure or 40002 of a commit that failed: it is no longer active, the connection is kept, and the driver never runs it again on its own. A `TurborelError` like any other, its class telling it, the driver having one error type |
 | 42 | Syntax error or access rule violation | A statement the server cannot read, names what is not there, or may not run, run directly or prepared alike, as 42000 |
-| TB | turborel's own | As TB910, an argument the driver does not take, TB916, a value received it cannot take, and TB920, a statement cancelled |
+| TB | turborel's own | As TB910, an argument the driver does not take, TB916, a value received it cannot take, and TB920, a statement cancelled. The server's TB910, TB911, TB912, TB914, TB915, TB916 and TB918 are given whole, the connection kept and the statement never run again, TB911's transaction going on; TBS01 and TBR04 lose the connection |
 
 ## The failures the driver raises
 
@@ -42,7 +43,7 @@ Appendix A, SQLSTATE and SQLCODE, lists every one the server sends.
 | 22003 | -301 | A number past what the protocol carries |
 | 22021 | -301 | A string holding a lone surrogate |
 | 0A000 | -900 | A value past turborel's limits, as a JSON value nested past 128 levels, sent or received |
-| TB916 | -916 | A value a reply holds that the driver cannot take, its frame read whole: a truth value or a length's units byte not 0 or 1, a damaged JSON value, a malformed condition of Complete's tag 17, value tags 18 and 19 |
+| TB916 | -916 | A value a reply holds that the driver cannot take, its frame read whole: a truth value or a length's units byte not 0 or 1, a damaged JSON value, a malformed condition of Complete's tag 17 |
 | TB910 | -910 | An argument of a type or range the driver does not take; another request while a copy is under way |
 
 ## The failures that end the connection
@@ -73,6 +74,8 @@ going on, its `active` saying whether its transaction is still active.
 | 0P000 | -104 | A role named at login, at ChangeUser or by Reset that is not granted; the connection closes |
 | TB920 | -920 | The statement was cancelled |
 | TBD01 | -910 | A debugger's request its target's state does not allow, as a resume of a target not paused; the session goes on *(extension)* |
+| TBS01 | -917 | A database whose store's directory a newer opener took, which serves nothing, reads included, until it is stopped: the driver drops the connection, never retries on it, and connecting by settings tries the next server |
+| TBR04 | -917 | A member removed from its replica group, which serves nothing, reads included, until its server is stopped: the driver drops the connection, never retries on it, and connecting by settings tries the next server |
 | TBR01 | -920 | A replica had not applied the position of REPLICATION.READ_AFTER in time; the statement fails, the connection goes on |
 
 ## As turborel-client gives them

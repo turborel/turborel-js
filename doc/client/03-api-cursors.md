@@ -5,16 +5,25 @@
 ## NAME
 
 `Client.cursor`, `PreparedStatement.cursor`, `Cursor`: a query's rows
-as an async iterator, read by `for await`.
+as an async iterator, read by `for await`, or moved through by a
+scrollable cursor.
 
 ## SYNOPSIS
 
 ```ts
 const DEFAULT_CURSOR_BATCH = 100;
 
+interface CursorReadOptions { batch?: number; signal?: AbortSignal; scroll?: boolean }
+
 class Cursor implements AsyncIterable<readonly Value[]> {
   readonly columns: readonly ResultColumn[];
+  readonly scrollable: boolean;
   next(): Promise<readonly Value[] | undefined>;
+  prior(): Promise<readonly Value[] | undefined>;
+  first(): Promise<readonly Value[] | undefined>;
+  last(): Promise<readonly Value[] | undefined>;
+  absolute(n: bigint): Promise<readonly Value[] | undefined>;
+  relative(n: bigint): Promise<readonly Value[] | undefined>;
   [Symbol.asyncIterator](): AsyncGenerator<readonly Value[]>;
   close(): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
@@ -37,11 +46,24 @@ granting `fetch-ends`, the transaction ends as the cursor does: the
 fetch of its last row commits it, closing it commits it, a fetch that
 fails rolls it back.
 
+A cursor is forward-only unless opened with `scroll`, an extension,
+which makes it scrollable where the server granted `scroll` and leaves
+it forward-only where it did not; `scrollable` tells which. A scrollable
+cursor is read-only and reads one row at a time. `next`, `prior`,
+`first` and `last` move it to the next row, the row before, the first
+and the last; `absolute(n)` to the `n`th row, from the last if `n` is
+negative; `relative(n)` `n` rows on, or back if negative. Each gives the
+row moved to, or undefined if there is none there, the cursor left
+there and still open, until `close` or the transaction's end. A cursor
+of a pool's client scrolls as any client's does, and `Readable.from`
+makes any cursor a Node.js stream of its rows.
+
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 24000 | -501 | A prepared statement's cursor opened while another of it is open |
+| TB910 | -910 | `prior`, `first`, `last`, `absolute` or `relative` of a forward-only cursor, nothing sent |
 | TB920 | -920 | A fetch cancelled by the cursor's signal |
 
 ## EXAMPLES
@@ -60,6 +82,20 @@ for await (const [n] of await conn.cursor('SELECT N FROM NUMBERS WHERE N > ? ORD
 console.log(sum);
 await conn.commit();
 // 9n
+```
+
+```js
+import { connect } from 'turborel';
+
+await using conn = await connect('turborel://ann@127.0.0.1:7422/?tls_mode=disable');
+await conn.query('CREATE TABLE LETTERS (L CHARACTER(1))');
+await conn.query("INSERT INTO LETTERS VALUES ('a'), ('b'), ('c'), ('d'), ('e')");
+const letters = await conn.prepare('SELECT L FROM LETTERS ORDER BY L');
+await using cursor = await letters.cursor([], { scroll: true });
+console.log(cursor.scrollable, await cursor.last(), await cursor.absolute(2n), await cursor.relative(-1n));
+console.log(await cursor.next(), await cursor.prior(), await cursor.prior(), await cursor.absolute(-1n));
+// true [ 'e' ] [ 'b' ] [ 'a' ]
+// [ 'b' ] [ 'a' ] undefined [ 'e' ]
 ```
 
 ## SEE ALSO

@@ -198,7 +198,7 @@ test("the agent's statements", () => {
   assert.deepEqual(tokens("'open"), [{ kind: 'other' }]);
 });
 
-/** Verifies: [CLIENT The SQL-agent] a connector that cannot connect gives 08001, one refused 08004; a DISCONNECT whose end failed warns 01002; a connection's transaction active refuses it (25000). */
+/** Verifies: [CLIENT The SQL-agent] a connector that cannot connect gives 08001, one refused 08004; CONNECT of a name in use 08002, SET CONNECTION or DISCONNECT of a name not open 08003, the connections held kept (C-AGENT-6); a DISCONNECT whose end failed warns 01002; a connection's transaction active refuses it (25000). */
 test("the agent's failures", async () => {
   const fakes: Fake[] = [];
   let refusal: TurborelError | undefined;
@@ -217,6 +217,10 @@ test("the agent's failures", async () => {
   refusal = undefined;
   await agent.query('CONNECT TO DEFAULT');
   await assert.rejects(agent.query('CONNECT TO DEFAULT'), isFailure(-919, '08002'));
+  await assert.rejects(agent.query("SET CONNECTION 'none'"), isFailure(-919, '08003'));
+  const [held] = fakes;
+  assert.ok(held !== undefined && agent.currentConnection === asConnection(held), 'the connection held kept');
+  assert.equal(fakes.length, 1, 'none made for the name in use');
   await assert.rejects(agent.query("CONNECT TO 'a b'"), isFailure(-919, '2E000'));
   await agent.query("CONNECT TO 'b'");
   await assert.rejects(

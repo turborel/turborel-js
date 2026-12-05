@@ -55,6 +55,8 @@ export const COLUMNS = 'columns';
 export const DATABASE = 'database';
 /** Hello and ChangeUser may name the role the session sets, tag 22. */
 export const ROLE = 'role';
+/** A query's cursor opened scrollable, tag 23 on Execute, and moved by a Fetch's orientation, tag 24. */
+export const SCROLL = 'scroll';
 
 /** Every capability of version 1, in the order Ready grants them. */
 export const ALL_CAPABILITIES: readonly string[] = [
@@ -82,6 +84,7 @@ export const ALL_CAPABILITIES: readonly string[] = [
   COLUMNS,
   DATABASE,
   ROLE,
+  SCROLL,
 ];
 
 /** The session's authorization identifier, a status the server tells. */

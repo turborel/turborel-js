@@ -73,7 +73,7 @@ test('a URI gives its user, hosts and settings', () => {
   );
 });
 
-/** Verifies: [CLIENT The connection URI] a URI of another scheme, a path, a setting not named, a pair without `=`, or a bad `%` is refused (08001); so is a word no setting takes, a port no number, and no user. */
+/** Verifies: [CLIENT The connection URI] a URI of another scheme, a path, a setting not named, a pair without `=`, or a bad `%` is refused (08001); so is a word no setting takes, a port no number, no user, and an `application_name` past a connection attribute's 1024 bytes, before any connection (Turborel's RULES.md D3532). */
 test('a malformed URI or setting is refused', () => {
   for (const uri of [
     'other://a@b',
@@ -90,9 +90,15 @@ test('a malformed URI or setting is refused', () => {
     'turborel://a@b:port',
     'turborel://a@b/?connect_timeout=-1',
     'turborel://b',
+    `turborel://a@b/?application_name=${'é'.repeat(513)}`,
   ]) {
     assert.throws(() => Settings.resolveIn(Options.fromUri(uri), environment()), unable, uri);
   }
+  const longest = Settings.resolveIn(
+    Options.fromUri(`turborel://a@b/?application_name=${'x'.repeat(1024)}`),
+    environment(),
+  );
+  assert.equal(longest.applicationName?.length, 1024, 'a connection attribute of 1024 bytes, the most');
 });
 
 /** Verifies: [CLIENT Where settings come from] the program's setting prevails over the service's, the service's over the environment's, the environment's over the default; the environment names the service and its file; an empty variable gives nothing. */

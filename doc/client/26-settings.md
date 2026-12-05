@@ -68,7 +68,12 @@ binding SCRAM as `bindingFor` says: `channelBinding` where named, else
 compression, and the attribute `application` if `applicationName` is
 set, naming `database` and `role` where set. A server whose role is not
 `target` is left. A refusal of SQLSTATE 08T01, the database held
-REFUSED, is given at once, and no next host is tried. A round of the
+REFUSED, is given at once, and no next host is tried. A server that
+refuses with TBS01, its database's store taken by a newer opener, or
+TBR04, a member removed from its group, as the login is made, its role
+read or any statement later, is passed for the next from then on, by a
+later `connect` of the same settings and by their pool's next
+connection. A round of the
 hosts that kept none, one refusing with 08T02 as its database is opened
 again, is made again after a wait, each twice the one before and at
 least as long as the round took and a millisecond, all within `connectTimeout` from the
@@ -82,7 +87,7 @@ INFORMATION_SCHEMA.REPLICAS. `modeConfig` gives the TLS of a mode.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 08001 | -919 | A setting that cannot be read, as a `tls_least_version` of neither version or a `tls_key_exchange` of no group, an unknown one or one twice; a service file that cannot be read, or has no section of the name; no user named; no server kept of several, each named and why; a server not of the role asked |
+| 08001 | -919 | A setting that cannot be read, as a `tls_least_version` of neither version, a `tls_key_exchange` of no group, an unknown one or one twice, or an `application_name` past 1024 bytes, before any connection; a service file that cannot be read, or has no section of the name; no user named; no server kept of several, each named and why; a server not of the role asked |
 | 28000 | -919 | A password over plain TCP; channel binding required that cannot be; no server kept, the last refusing the user |
 | 08T01 | -919 | The database held REFUSED, never retried, no next host tried |
 | 08006 | -919 | A server not reached, or not in time; a TLS handshake that failed; no authority trusted for `verify-ca` or `verify-full`; a certificate named without its key, or a file that cannot be read |
