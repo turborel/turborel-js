@@ -376,6 +376,32 @@ test("a pool's next connection passes a server serving nothing", async () => {
   }
 });
 
+/** Verifies: [CLIENT Several servers] a server is passed as one gone by SQLSTATE alone, TBS01 or TBR04, never by SQLCODE -917: a backup's 25000 refusal of a write, of SQLCODE -917 too, keeps its connection, and the settings and their pool connect to it again (C-HOSTS-11, C-HOSTS-12). */
+test('a refusal of SQLCODE -917 in class 25 keeps its server', async () => {
+  let taken = 0;
+  const backup = await listen((socket) => {
+    taken += 1;
+    serve(socket, async (peer) => {
+      for (;;) {
+        await peer.frame();
+        peer.error(new TurborelError(-917, '25000', 'a backup refuses a change', { active: false }));
+      }
+    });
+  });
+  const kept = settings(`turborel://ann@127.0.0.1:${String(backup)}/?tls_mode=disable`);
+  const pool = new Pool(kept, { check: false, maxIdle: 0 });
+  for (let n = 0; n < 2; n += 1) {
+    const pooled = await pool.get();
+    await assert.rejects(pooled.connection.query('INSERT INTO T VALUES (1)'), isFailure(-917, '25000'));
+    assert.equal(pooled.connection.isLost, false, 'its connection kept');
+    pooled.connection.destroy();
+    await pooled.release();
+  }
+  pool.close();
+  assert.equal(kept.gone.size, 0, 'never marked gone');
+  assert.equal(taken, 2, 'connected to again');
+});
+
 /** Verifies: [CLIENT Several servers] a server that tells no SERVER_READ_ONLY has its role read from INFORMATION_SCHEMA.REPLICAS: PRIMARY read-write, another read-only, no row unknown, no table a server alone. */
 test('a role read from REPLICAS', async () => {
   const answers: ((peer: Peer) => void)[] = [

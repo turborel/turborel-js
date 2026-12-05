@@ -271,9 +271,9 @@ const KEPT_FAILURES: readonly [string, number, boolean][] = [
   ['TB914', -914, true],
   ['TB915', -915, false],
   ['TB916', -916, true],
-  ['25000', -104, true],
-  ['25001', -104, true],
-  ['25006', -104, false],
+  ['25000', -917, true],
+  ['25001', -917, true],
+  ['25006', -917, false],
 ];
 
 /** Verifies: [PROTOCOL Errors and notices] a failure of class 40, the transaction rolled back, and TB911, TB918, TB910, TB912, TB914, TB915, TB916 and class 25 are each given whole as the server sent it, never as class 08, by the low-level client and the standard API alike; the connection is kept, the transaction active as the Error's flag says, and the statement never sent again (P-ERRN-13 to P-ERRN-17). */
