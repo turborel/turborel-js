@@ -247,7 +247,7 @@ test('a login refused with 08T02 is tried again', async () => {
   assert.ok(Date.now() - began < 1500, 'within the timeout');
 });
 
-/** Verifies: [CLIENT Several servers] each wait is twice the one before, at least the round's time; a round is made again only for 08T02 and within the timeout, never with none. */
+/** Verifies: [CLIENT Several servers] each wait is twice the one before, at least the round's time and a millisecond, so a round measured as 0 never spins; a round is made again only for 08T02 and within the timeout, never with none. */
 test('the waits between rounds', () => {
   const of = (state: string): [string, TurborelError] => ['a', new TurborelError(-919, state, 'refused')];
   const reopened = [of('08004'), of('08T02')];
@@ -256,6 +256,7 @@ test('the waits between rounds', () => {
   assert.equal(again(reopened, 0, 0, undefined), false, 'no bound to keep');
   for (const other of ['08004', '08T01', '08006']) assert.equal(again([of(other)], 0, 0, 1000), false, other);
   assert.deepEqual([pause(0, 3), pause(3, 1), pause(6, 20)], [3, 6, 20]);
+  assert.deepEqual([pause(0, 0), pause(1, 0)], [1, 2], 'a round measured as 0 waits a millisecond, then doubles');
 });
 
 /** Verifies: [CLIENT Several servers] each step of connecting waits at most the connect timeout. */

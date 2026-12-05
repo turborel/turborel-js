@@ -41,6 +41,8 @@ const NOT_RETRIED = '08T01';
 const REOPENING = '08T02';
 /** Each wait before a round made again is twice the one before. */
 const DOUBLED = 2;
+/** The least wait before a round made again: a millisecond. */
+const LEAST_WAIT = 1;
 
 /** The multiplier and increment of the generator that orders hosts at random (Knuth's MMIX). */
 const MULTIPLIER = 6_364_136_223_846_793_005n;
@@ -253,14 +255,15 @@ export function noneKept(tried: readonly [string, TurborelError][]): TurborelErr
  * @throws {@link TurborelError} 08T01 as the server told it, no host after it tried; else the one server's failure, if there was one; else 08001, or 28000 where the last refused the user
  */
 export async function connectBy(settings: Settings): Promise<Connection> {
-  const began = Date.now();
+  // A fine clock: a round measured coarsely as 0 would make every wait 0.
+  const began = performance.now();
   let wait = 0;
   for (;;) {
-    const round = Date.now();
+    const round = performance.now();
     const kept = await roundOf(settings);
     if (!Array.isArray(kept)) return kept;
-    wait = pause(wait, Date.now() - round);
-    if (!again(kept, Date.now() - began, wait, settings.connectTimeout)) throw noneKept(kept);
+    wait = pause(wait, performance.now() - round);
+    if (!again(kept, performance.now() - began, wait, settings.connectTimeout)) throw noneKept(kept);
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
 }
@@ -299,14 +302,15 @@ async function roundOf(settings: Settings): Promise<Connection | [string, Turbor
 }
 
 /**
- * The wait before the next round: twice the one before, and at least as long as the round took.
+ * The wait before the next round: twice the one before, at least as long
+ * as the round took, and at least a millisecond, so rounds never spin.
  *
  * @param before - the wait before, in milliseconds; 0 before the first
  * @param round - how long the round took
  * @returns the wait
  */
 export function pause(before: number, round: number): number {
-  return Math.max(before * DOUBLED, round);
+  return Math.max(before * DOUBLED, round, LEAST_WAIT);
 }
 
 /**
