@@ -102,15 +102,14 @@ the first it gives. A move off either end gives no row, and leaves the
 cursor there and open; `more` says whether the move found a row. A
 fetch that fails leaves the cursor where it was.
 
-A cursor ends with its transaction, but the server keeps it until it is
-closed, so the next Execute of its statement would fail 24000
-(turborel#119). As `query`, `queryInto`, `queryMany` or `execute` ends
-the transaction, by COMMIT, ROLLBACK or a statement of its own under
-autocommit, the connection closes each cursor it left open, and before
-`openCursor` or `execute` it closes any left from a transaction ended
-otherwise; a `close` of one of them after sends nothing.
-`cursorOpening` gives which opening of a statement's cursor is open,
-undefined once it is not.
+A transaction's end closes every cursor opened in it, scrollable or
+not, whatever ends it: COMMIT, ROLLBACK, a statement ending it under
+autocommit, or a cursor's end with `fetch-ends` (Turborel's RULES.md
+D3680). A `fetch` of a cursor so closed fails 24000, and so does a
+`close` of it; an `openCursor` of its statement opens it anew, with no
+`close` before. `cursorOpening` gives the serial number of the latest
+opening of a statement's cursor, so a reader can tell its cursor from a
+later one.
 
 A statement's `parameters` are the ones `execute` takes values for, of a
 CALL not those of OUT parameters. `dynamicParameters` gives every `?` in

@@ -132,7 +132,7 @@ function fetch(peer: Peer, kept: Kept, r: Reader): void {
  */
 async function answer(peer: Peer): Promise<void> {
   let kept: Kept = { at: 0, scroll: false };
-  // The cursor stays open past its transaction's end until it is closed, as turborel#119 has it.
+  // A transaction's end closes the cursor (Turborel's RULES.md D3680).
   let open = false;
   for (;;) {
     const frame = await peer.frame();
@@ -160,7 +160,11 @@ async function answer(peer: Peer): Promise<void> {
       open = kept.scroll || (rows !== 0 && kept.at < ROWS.length);
     } else if (frame.kind === REQUEST.FETCH) {
       r.u32();
-      fetch(peer, kept, r);
+      if (open) fetch(peer, kept, r);
+      else
+        peer.error(
+          new TurborelError(-501, '24000', 'the cursor was closed when its transaction ended', { active: true }),
+        );
     } else if (frame.kind === REQUEST.CLOSE) {
       sent.push('close');
       if (open) peer.complete({ active: true });
@@ -169,7 +173,9 @@ async function answer(peer: Peer): Promise<void> {
     } else if (frame.kind === REQUEST.QUERY) {
       const sql = r.string();
       sent.push(sql);
-      peer.complete({ active: !['COMMIT', 'ROLLBACK'].includes(sql) });
+      const ends = ['COMMIT', 'ROLLBACK'].includes(sql);
+      if (ends) open = false;
+      peer.complete({ active: !ends });
     } else peer.complete({ active: true });
   }
 }
@@ -293,8 +299,8 @@ test('every surface scrolls', async () => {
   }
 });
 
-/** Verifies: [CLIENT Prepared statements] a cursor left open as its transaction ends, forward or scrollable, is closed by the driver, once, so its statement executes again; a reader of the cursor that ended fails 24000 rather than read the new one, and its close sends nothing (turborel#119). */
-test('a cursor left open as its transaction ends is closed', async () => {
+/** Verifies: [PROTOCOL Execute 'E'] a transaction's end closes the cursor, forward or scrollable: its statement opens it anew with no Close sent; the standard API's reader of the closed cursor fails 24000, never reading the new one's rows, and its close fails nothing; the low-level client gives the server's 24000 of a Fetch and of a Close (P-EXEC-6, C-SCROLL-1). */
+test("a transaction's end closes its cursors", async () => {
   const c = await client([SCROLL]);
   const s = await c.prepare('SELECT ID FROM T');
   for (const [end, scroll] of [
@@ -305,22 +311,26 @@ test('a cursor left open as its transaction ends is closed', async () => {
     const left = await s.cursor([], { batch: 2, scroll });
     assert.deepEqual(await left.next(), ['a']);
     await c.query(end);
-    assert.deepEqual(sent, [end, 'close'], `${end}: closed once`);
     const again = await s.cursor([], { batch: 2, scroll });
-    assert.deepEqual(await again.next(), ['a'], 'executed again');
+    assert.deepEqual(await again.next(), ['a'], 'opened anew');
     if (!scroll) assert.deepEqual(await left.next(), ['b'], 'a row it took before');
     await assert.rejects(scroll ? left.first() : left.next(), isFailure(-501, '24000'));
     await left.close();
     await again.close();
-    assert.deepEqual(sent, [end, 'close', 'close'], 'the one that ended closed by the driver alone');
+    assert.deepEqual(sent, [end, 'close'], 'no Close but the open one');
+    const alone = await s.cursor([], { batch: 2, scroll });
+    await c.query(end);
+    if (!scroll) assert.deepEqual([await alone.next(), await alone.next()], [['a'], ['b']], 'the rows it took');
+    await assert.rejects(scroll ? alone.last() : alone.next(), isFailure(-501, '24000'), 'the server says so');
+    await alone.close();
   }
   const conn = c.connection;
   const raw = await conn.prepare('SELECT ID FROM T');
-  await conn.openCursor(raw, [], { rows: 1 });
-  assert.equal(typeof conn.cursorOpening(raw), 'number');
-  await conn.query('COMMIT');
   assert.equal(conn.cursorOpening(raw), undefined);
-  await conn.close(raw);
+  await conn.openCursor(raw, [], { rows: 1 });
+  await conn.query('COMMIT');
+  await assert.rejects(conn.fetch(raw, { rows: 1 }), isFailure(-501, '24000'));
+  await assert.rejects(conn.close(raw), isFailure(-501, '24000'));
   await conn.deallocate(raw);
   await c.close();
 });

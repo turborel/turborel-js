@@ -25,6 +25,20 @@ const SQLCODE_CURSOR = -501;
 /** SQLSTATE 24000, invalid cursor state. */
 const INVALID_CURSOR_STATE = '24000';
 
+/**
+ * Awaits a Close, a cursor its transaction's end closed already taken as closed (Turborel's RULES.md D3680).
+ *
+ * @param close - the Close
+ * @throws {@link TurborelError} any failure but 24000
+ */
+async function closed(close: Promise<void>): Promise<void> {
+  try {
+    await close;
+  } catch (e) {
+    if (!(e instanceof TurborelError && e.sqlstate === INVALID_CURSOR_STATE)) throw e;
+  }
+}
+
 /** The rows a cursor fetches at a time unless told. */
 export const DEFAULT_CURSOR_BATCH = 100;
 
@@ -114,7 +128,7 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
   async next(): Promise<readonly Value[] | undefined> {
     if (this.#scroll) return this.#move(undefined);
     if (this.#rows.length === 0 && this.#more && !this.#closed) {
-      this.#stillOpen();
+      this.#notSuperseded();
       const batch = await this.#client.turn(
         () => this.#client.connection.fetch(this.#statement, { rows: this.#batch }),
         this.#signal,
@@ -140,7 +154,7 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
     if (this.#closed) return undefined;
     if (to === undefined && this.#rows.length > 0) return this.#rows.shift();
     this.#rows = [];
-    this.#stillOpen();
+    this.#notSuperseded();
     const orientation = to === undefined ? {} : { orientation: to };
     const batch = await this.#client.turn(
       () => this.#client.connection.fetch(this.#statement, { rows: 1, ...orientation }),
@@ -203,24 +217,24 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
   }
 
   /**
-   * Whether the server's cursor this one opened has ended with its
-   * transaction, closed by the driver (turborel#119), or another of its
-   * statement opened since.
+   * Whether a later opening of its statement's cursor took its place, it
+   * closed as its transaction ended (Turborel's RULES.md D3680).
    *
-   * @returns true if it has
+   * @returns true if one did
    */
-  #ended(): boolean {
-    return this.#opening !== undefined && this.#client.connection.cursorOpening(this.#statement) !== this.#opening;
+  #superseded(): boolean {
+    return this.#client.connection.cursorOpening(this.#statement) !== this.#opening;
   }
 
   /**
-   * Throws unless the server's cursor this one opened is still open.
+   * Throws if a later opening took its place, so it never reads that one's rows.
    *
-   * @throws {@link TurborelError} 24000 once its transaction has ended
+   * @throws {@link TurborelError} 24000, the cursor closed as its transaction ended
    */
-  #stillOpen(): void {
-    if (this.#ended())
-      throw new TurborelError(SQLCODE_CURSOR, INVALID_CURSOR_STATE, 'the cursor is not open: its transaction ended');
+  #notSuperseded(): void {
+    if (this.#superseded()) {
+      throw new TurborelError(SQLCODE_CURSOR, INVALID_CURSOR_STATE, 'the cursor was closed when its transaction ended');
+    }
   }
 
   /**
@@ -233,7 +247,7 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
     if (this.#client.closed) return;
     const conn = this.#client.connection;
     await this.#client.turn(async () => {
-      if (open) await conn.close(this.#statement);
+      if (open && !this.#superseded()) await closed(conn.close(this.#statement));
       if (this.#owned) await conn.deallocate(this.#statement);
     });
   }
@@ -242,7 +256,7 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
   async close(): Promise<void> {
     if (this.#closed) return;
     // A scrollable cursor stays open past its last row, until it is closed.
-    const open = (this.#more || this.#scroll) && !this.#ended();
+    const open = this.#more || this.#scroll;
     [this.#rows, this.#more] = [[], false];
     await this.#release(open);
   }

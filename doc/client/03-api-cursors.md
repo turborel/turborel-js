@@ -58,11 +58,12 @@ there and still open, until `close` or the transaction's end. A cursor
 of a pool's client scrolls as any client's does, and `Readable.from`
 makes any cursor a Node.js stream of its rows.
 
-A cursor ends with its transaction. One left open as the transaction
-ends, by `commit`, `rollback` or a statement, is closed by the driver,
-since the server keeps it until it is closed (turborel#119), so its
-statement opens a cursor again; reading the one that ended fails 24000,
-and closing it sends nothing.
+A cursor ends with its transaction: `commit`, `rollback` or a statement
+that ends it closes every cursor opened in it, and its statement opens
+a cursor again with no close before (Turborel's RULES.md D3680).
+Reading a cursor so closed fails 24000, even where a later cursor of
+its statement is open, whose rows it never reads; closing it is done
+already, and fails nothing.
 
 ## ERRORS
 

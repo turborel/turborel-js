@@ -169,28 +169,23 @@ test('scrollable cursors', async (t) => {
   await client.commit();
 });
 
-/** Verifies: [CLIENT Prepared statements] a cursor left open as its transaction ends, by COMMIT or ROLLBACK, forward or scrollable, is closed by the driver, so its statement executes again rather than failing 24000, by the low-level client, the standard API and a pooled client alike; a close of it after is done (turborel#119). */
-test('a cursor left open as its transaction ends', async (t) => {
+/** Verifies: [PROTOCOL Execute 'E'] a transaction's end, by COMMIT or ROLLBACK, closes a cursor, forward or scrollable: a Fetch of it fails 24000, and so does a Close; its statement executes again with no Close before, by the low-level client, the standard API and a pooled client alike; the standard API's reader of the closed cursor fails 24000 and its close fails nothing (P-EXEC-6). */
+test("a transaction's end closes its cursors", async (t) => {
   if (live(t) === undefined) return;
   await using client = await withTable('KEPT', 3);
   const conn = client.connection;
   const s = await conn.prepare('SELECT ID FROM KEPT ORDER BY ID');
   for (const end of ['COMMIT', 'ROLLBACK']) {
     for (const scroll of [false, true]) {
+      const at = `${end}, scroll ${String(scroll)}`;
       assert.deepEqual((await conn.openCursor(s, [], { rows: 1, scroll })).rows, [[1n]]);
       await conn.query(end);
-      assert.deepEqual(
-        (await conn.openCursor(s, [], { rows: 1, scroll })).rows,
-        [[1n]],
-        `${end}, scroll ${String(scroll)}`,
-      );
-      await conn.close(s);
+      await assert.rejects(conn.fetch(s, { rows: 1 }), isFailure(-501, '24000'), `${at}: a Fetch after`);
+      await assert.rejects(conn.close(s), isFailure(-501, '24000'), `${at}: a Close after`);
+      assert.deepEqual((await conn.openCursor(s, [], { rows: 1, scroll })).rows, [[1n]], `${at}: opened anew`);
       await conn.query(end);
     }
   }
-  assert.deepEqual((await conn.openCursor(s, [], { rows: 1 })).rows, [[1n]]);
-  await conn.query('COMMIT');
-  await conn.close(s);
   await conn.deallocate(s);
   const all = await client.prepare('SELECT ID FROM KEPT ORDER BY ID');
   const left = await all.cursor([], { batch: 1 });
@@ -198,6 +193,7 @@ test('a cursor left open as its transaction ends', async (t) => {
   await client.commit();
   await using again = await all.cursor([], { batch: 1 });
   assert.deepEqual(await again.next(), [1n], 'executed again');
+  await assert.rejects(left.next(), isFailure(-501, '24000'), 'never the new rows');
   await left.close();
   await again.close();
   await all.close();
@@ -209,9 +205,10 @@ test('a cursor left open as its transaction ends', async (t) => {
     const scrolled = await prepared.cursor([], { scroll: true });
     assert.deepEqual(await scrolled.last(), [3n]);
     await pooled.rollback();
+    await assert.rejects(scrolled.first(), isFailure(-501, '24000'));
+    await scrolled.close();
     await using next = await prepared.cursor([], { scroll: true });
     assert.deepEqual(await next.first(), [1n]);
-    await scrolled.close();
   }
 });
 

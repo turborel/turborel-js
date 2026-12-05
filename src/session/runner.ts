@@ -13,7 +13,6 @@
  */
 
 import * as cap from './capabilities.js';
-import { OpenCursors, cursorKey } from './cursors.js';
 import { Link } from './link.js';
 import type { Notice, NoticeHandler } from './told.js';
 import {
@@ -41,7 +40,9 @@ type Rows = (readonly Value[])[];
 export class Runner extends Link {
   #nextStatement = 0;
   #autocommit = false;
-  readonly #cursors = new OpenCursors();
+  /** The serial number of each cursor's latest opening, by statement and cursor number. */
+  readonly #openings = new Map<string, number>();
+  #opened = 0;
 
   /** @returns whether each statement is its own transaction, committed as it succeeds and rolled back as it fails */
   get autocommit(): boolean {
@@ -98,42 +99,8 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the statement's failure, as the server reports it; 08006 if the connection is lost
    */
   async query(sql: string): Promise<Outcome> {
-    return this.#ending(async () => {
-      await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: false });
-      return this.queryReply();
-    });
-  }
-
-  /**
-   * Runs `run`, then closes each cursor left open if the transaction has ended (turborel#119).
-   *
-   * @param run - the request and its reply
-   * @returns what it gave
-   */
-  async #ending<T>(run: () => Promise<T>): Promise<T> {
-    try {
-      return await run();
-    } finally {
-      await this.#closeEnded();
-    }
-  }
-
-  /**
-   * Closes each cursor left open once its transaction has ended: the
-   * server keeps it until it is closed, so the next Execute of its
-   * statement would fail 24000 (turborel#119). A Close the server
-   * refuses, the cursor not open, is passed over.
-   */
-  async #closeEnded(): Promise<void> {
-    if (!this.#cursors.any || this.inTransaction || this.isLost) return;
-    for (const [statement, cursor] of this.#cursors.ended()) {
-      try {
-        await this.send({ kind: 'close', statement, cursor });
-        await this.completion();
-      } catch {
-        // 24000, the cursor not open; a connection lost tells the next request.
-      }
-    }
+    await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: false });
+    return this.queryReply();
   }
 
   /** @returns the reply to a Query sent: a query's columns and rows, or another statement's completion */
@@ -155,17 +122,6 @@ export class Runner extends Link {
    * @throws {@link TurborelError} as `query`; a query's failure after some rows went to the sink
    */
   async queryInto(sql: string, sink: Sink): Promise<Streamed> {
-    return this.#ending(() => this.#queryInto(sql, sink));
-  }
-
-  /**
-   * Runs `sql` into `sink`, as `queryInto`.
-   *
-   * @param sql - the statement
-   * @param sink - what takes the columns and rows
-   * @returns how many rows went to the sink, or another statement's completion
-   */
-  async #queryInto(sql: string, sink: Sink): Promise<Streamed> {
     await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: false });
     const first = await this.receive();
     if (first.kind === 'complete') return { kind: 'done', completion: first.completion };
@@ -191,16 +147,6 @@ export class Runner extends Link {
    * @throws {@link TurborelError} 08006 if `multi-statement` was not granted, or the connection is lost
    */
   async queryMany(sql: string): Promise<Ran> {
-    return this.#ending(() => this.#queryMany(sql));
-  }
-
-  /**
-   * Runs `sql`, several statements, as `queryMany`.
-   *
-   * @param sql - the statements
-   * @returns each outcome, and the failure that stopped the rest, if one did
-   */
-  async #queryMany(sql: string): Promise<Ran> {
     await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: true });
     const outcomes: Outcome[] = [];
     for (;;) {
@@ -259,11 +205,8 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 07001 if the values are not one for each parameter; the statement's; 08006 if the connection is lost
    */
   async execute(statement: Statement, values: readonly Value[] = []): Promise<Outcome> {
-    await this.#closeEnded();
-    return this.#ending(async () => {
-      await this.#execute(statement, values, { ends: this.#autocommit });
-      return this.executeReply(statement);
-    });
+    await this.#execute(statement, values, { ends: this.#autocommit });
+    return this.executeReply(statement);
   }
 
   /**
@@ -286,7 +229,6 @@ export class Runner extends Link {
   /** Numbers statements from 0 again, the session's statements gone with a reset. */
   protected forgetStatements(): void {
     this.#nextStatement = 0;
-    this.#cursors.forget();
   }
 
   /**
@@ -302,12 +244,11 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 24000 if the cursor is open; as `execute`; 08006 for a cursor not 0 if `cursors` was not granted
    */
   async openCursor(statement: Statement, values: readonly Value[] = [], options: CursorOptions = {}): Promise<Batch> {
-    await this.#closeEnded();
     const ends = this.#autocommit && this.has(cap.FETCH_ENDS);
     await this.#execute(statement, values, { ends, ...options });
-    const batch = await this.#rows();
-    this.#cursors.opened(cursorKey(statement.number, options.cursor ?? 0), batch.more, options.scroll === true);
-    return batch;
+    this.#opened += 1;
+    this.#openings.set(`${String(statement.number)}:${String(options.cursor ?? 0)}`, this.#opened);
+    return this.#rows();
   }
 
   /**
@@ -350,21 +291,20 @@ export class Runner extends Link {
       rows: options.rows ?? 0,
       ...(options.orientation === undefined ? {} : { orientation: options.orientation }),
     });
-    const batch = await this.#rows();
-    this.#cursors.fetched(cursorKey(statement.number, options.cursor ?? 0), batch.more);
-    return batch;
+    return this.#rows();
   }
 
   /**
-   * Which opening of a cursor of `statement` is open, so a reader of an
-   * earlier one, ended with its transaction, does not read this one.
+   * Which opening of a cursor of `statement` is the latest, so a reader of
+   * an earlier one, closed as its transaction ended (Turborel's RULES.md
+   * D3680), does not read a later one of the same statement.
    *
    * @param statement - the statement
    * @param cursor - the cursor's number, 0 by default
-   * @returns the serial number of its opening, or undefined if it is not open
+   * @returns the serial number of its latest opening, or undefined if none was opened
    */
   cursorOpening(statement: Statement, cursor = 0): number | undefined {
-    return this.#cursors.serial(cursorKey(statement.number, cursor));
+    return this.#openings.get(`${String(statement.number)}:${String(cursor)}`);
   }
 
   /**
@@ -375,8 +315,6 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 24000 if it is not open; 08006 if the connection is lost
    */
   async close(statement: Statement, cursor = 0): Promise<void> {
-    // Closed by the driver as its transaction ended (turborel#119).
-    if (this.#cursors.closing(cursorKey(statement.number, cursor))) return;
     await this.send({ kind: 'close', statement: statement.number, cursor });
     await this.completion();
   }
@@ -416,7 +354,6 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 26000 if it is no more, 24000 if its cursor is open; 08006 if the connection is lost
    */
   async deallocate(statement: Statement): Promise<void> {
-    this.#cursors.forget(statement.number);
     await this.send({ kind: 'deallocate', statement: statement.number });
     await this.completion();
   }
@@ -440,7 +377,6 @@ export class Runner extends Link {
    * @throws {@link TurborelError} 08006 if `reset` was not granted, or the server is gone
    */
   async reset(): Promise<void> {
-    this.#cursors.forget();
     await this.send({ kind: 'reset' });
     await this.completion();
   }
