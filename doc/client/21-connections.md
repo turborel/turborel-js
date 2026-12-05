@@ -103,7 +103,8 @@ cancel key kept. `changeUser` authenticates the connection again as
 another user, once it granted `change-user`, and renews the session as
 `reset` does, under a new cancel key, the capabilities those granted,
 setting `role` where named, once the server granted `role`; no
-transaction is active after it, and a refusal closes the connection.
+transaction is active after it, and a refusal of any SQLSTATE, of
+class 28 or 0P000 for the role among them, closes the connection.
 The statements a connection runs are on
 [Statements and Cursors](22-statements.md).
 

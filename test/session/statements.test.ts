@@ -292,7 +292,7 @@ const MIRROR: Mechanism = {
   refused: () => undefined,
 };
 
-/** Verifies: [PROTOCOL ChangeUser 'U'] ChangeUser is answered by the Challenge and Answer steps, then Ready: the session's new user and cancel key; a refusal fails it. */
+/** Verifies: [PROTOCOL ChangeUser 'U'] ChangeUser is answered by the Challenge and Answer steps, then Ready: the session's new user and cancel key; a refusal fails it and the connection (P-CHUSER-3). */
 test('change user', async () => {
   const conn = await connect(['change-user'], async (peer) => {
     await next(peer);
@@ -314,6 +314,18 @@ test('change user', async () => {
   assert.equal(conn.inTransaction, false, 'renewed as by a reset');
   await assert.rejects(conn.changeUser('carl', new Trust()), isFailure(-919, '28000'));
   assert.equal(conn.isLost, true, 'a refusal closes the connection');
+});
+
+/** Verifies: [PROTOCOL ChangeUser 'U'] a ChangeUser refused for any reason fails the connection: 0P000 of a role not granted, of SQLCODE -104, as a refusal of class 28, given whole and the connection taken as lost (P-CHUSER-3). */
+test('a change of user refused for its role', async () => {
+  const conn = await connect(['change-user', 'role'], async (peer) => {
+    await next(peer);
+    peer.error(new TurborelError(-104, '0P000', 'the role CLERK is not granted to BOB'));
+    peer.end();
+  });
+  await assert.rejects(conn.changeUser('bob', new Trust(), 'CLERK'), isFailure(-104, '0P000'));
+  assert.equal(conn.isLost, true, 'a refusal of any SQLSTATE closes the connection');
+  await assert.rejects(conn.query('VALUES 1'), isFailure(-104, '0P000'), 'nothing more sent');
 });
 
 /** Verifies: [PROTOCOL Errors and notices] TBR01, a replica behind, fails the statement and keeps the connection. */
