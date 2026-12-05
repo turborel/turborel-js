@@ -138,7 +138,7 @@ display form.
 | 08T02 | -919 | A login while the database is opened again in place; it passes once open |
 | 53100 | | A login while the database waits for room under its STORAGE.MAX_BYTES, which lasts until an operator acts |
 | 0P000 | -104 | A role named that is none, or granted neither to the user nor to PUBLIC; the connection closes |
-| 28T02 | -919 | A statement on a compute node of ranges its certificate does not bind: the connection kept, unlike other refusals of class 28 and SQLCODE -919, as the server keeps the session (turborel#120) |
+| 28T02 | -104 | A statement on a compute node of ranges its certificate does not bind: the connection kept, as of any class 28 but SQLCODE -919 (Turborel's RULES.md D3720) |
 | TB920 | -920 | The statement was cancelled |
 | TBS01 | -917 | The database's store taken by a newer opener, so it serves nothing until stopped: the connection is dropped, as lost, and never retried |
 | TBR04 | -917 | A member removed from its replica group, serving nothing until stopped: as TBS01 |

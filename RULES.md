@@ -459,11 +459,6 @@ each such place is listed here, so the reference can be fixed. Where
 turborel-client is inconsistent with itself, every Turborel driver
 follows one rule, the same in all nine, listed here too:
 
-- A statement refused with 28T02, SQLCODE -919, keeps the connection,
-  as the server keeps the session, though every other refusal of class
-  28 and SQLCODE -919, as of a user dropped mid-session (turborel#121),
-  loses it.
-  turborel-client drops it (turborel#120).
 - Value tags 5, 7, 10 and 12, the tags of CHARACTER VARYING, BINARY
   VARYING and the zoned time and timestamp types, are read as value
   tags 1, 6, 9 and 11, as turborel-protocol's reader takes them; the

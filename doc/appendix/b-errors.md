@@ -24,7 +24,7 @@ Appendix A, SQLSTATE and SQLCODE, lists every one the server sends.
 | 24 | Invalid cursor state | A cursor opened again, or fetched or closed when not open |
 | 25 | Invalid transaction state | A statement refused in the transaction's state, as 25006 of a change in a read-only one; the connection kept, the transaction active as the failure's `active` says |
 | 26 | Invalid SQL statement name | A prepared statement deallocated, or never prepared |
-| 28 | Invalid authorization specification | Credentials refused, of SQLCODE -919, which lose the connection: as it is made, as its user changes, or of a user dropped while its session is open (turborel#121); but 28T02 of a statement, which keeps it (turborel#120) |
+| 28 | Invalid authorization specification | Credentials refused, of SQLCODE -919, which lose the connection: as it is made, as its user changes, or of a user dropped while its session is open (turborel#121). A statement's class 28 has another SQLCODE and keeps the connection, as 28T02 and the 28000 of SET SESSION AUTHORIZATION (Turborel's RULES.md D3720) |
 | 40 | Transaction rollback | The transaction rolled back, as 40001 of a serialization failure or 40002 of a commit that failed: it is no longer active, the connection is kept, and the driver never runs it again on its own. A `TurborelError` like any other, its class telling it, the driver having one error type |
 | 42 | Syntax error or access rule violation | A statement the server cannot read, names what is not there, or may not run, run directly or prepared alike, as 42000 |
 | TB | turborel's own | As TB910, an argument the driver does not take, TB916, a value received it cannot take, and TB920, a statement cancelled. The server's TB910, TB911, TB912, TB914, TB915, TB916 and TB918 are given whole, the connection kept and the statement never run again, TB911's transaction going on; TBS01 and TBR04 lose the connection |
@@ -74,7 +74,7 @@ going on, its `active` saying whether its transaction is still active.
 | 0P000 | -104 | A role named at login, at ChangeUser or by Reset that is not granted; the connection closes |
 | TB920 | -920 | The statement was cancelled |
 | TBD01 | -910 | A debugger's request its target's state does not allow, as a resume of a target not paused; the session goes on *(extension)* |
-| 28T02 | -919 | A statement on a compute node whose certificate binds it, or the node asked, to other ranges: the one refusal of class 28 and SQLCODE -919 that keeps the connection, as the server keeps the session (turborel-client drops it, turborel#120); given whole, never retried |
+| 28T02 | -104 | A statement on a compute node whose certificate binds it, or the node asked, to other ranges: the session and its connection go on, as of any class 28 but SQLCODE -919 (Turborel's RULES.md D3720); given whole, never retried |
 | 53100 | none listed | Insufficient resources. At login, the database waiting for room under its STORAGE.MAX_BYTES: connecting by settings passes to the next server, and makes no further round for it. Of a statement, an ordinary failure, the connection kept |
 | TBS01 | -917 | A database whose store's directory a newer opener took, which serves nothing, reads included, until it is stopped: the driver drops the connection, never retries on it, and connecting by settings tries the next server |
 | TBR04 | -917 | A member removed from its replica group, which serves nothing, reads included, until its server is stopped: the driver drops the connection, never retries on it, and connecting by settings tries the next server |
