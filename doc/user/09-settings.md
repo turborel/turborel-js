@@ -114,7 +114,10 @@ connection of those settings. A round that kept none, one server
 refusing with 08T02 as its database is opened again, as a replica's
 node taking over, is made again after a wait, twice the one before and
 at least as long as the round took, while the connect timeout from the
-first round allows; with `connect_timeout=0`, it is not.
+first round allows; with `connect_timeout=0`, it is not. A login
+refused with 53100, the database waiting for room under its
+STORAGE.MAX_BYTES, passes to the next server and makes no round again,
+as only an operator ends that wait.
 
 `target=read-write` keeps a server that takes changes: a server alone,
 or its group's primary. `target=read-only` keeps a replica that follows

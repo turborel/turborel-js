@@ -244,16 +244,39 @@ test('notices and statuses', async () => {
   conn.destroy();
 });
 
-/** Verifies: [PROTOCOL Error 'E'] an Error of class 08 but 08003, or of class 28 as the connection is made, ends the connection; others do not. */
+/** Verifies: [PROTOCOL Error 'E'] an Error of class 08 but 08003, TBS01, TBR04, or of class 28 and SQLCODE -919 but 28T02, ends the connection; 28T02, class 28 of another SQLCODE and 53100 do not (P-ERRN-18). */
 test('which failures end the connection', () => {
   const failure = (sqlcode: number, sqlstate: string): TurborelError => new TurborelError(sqlcode, sqlstate, 'x');
   assert.equal(endsConnection(failure(-919, '08006')), true);
   assert.equal(endsConnection(failure(-919, '08004')), true);
   assert.equal(endsConnection(failure(-919, '08003')), false);
-  assert.equal(endsConnection(failure(-919, '28000')), true);
+  assert.equal(endsConnection(failure(-919, '28000')), true, 'a user refused, at login or dropped mid-session');
+  assert.equal(endsConnection(failure(-919, '28T02')), false, 'a statement on a compute node keeps it (turborel#120)');
   assert.equal(endsConnection(failure(-104, '28000')), false, "a statement's 28000 leaves it");
+  assert.equal(endsConnection(failure(-904, '53100')), false, "a statement's 53100 leaves it");
   assert.equal(endsConnection(failure(-103, '42000')), false);
   assert.equal(endsConnection(failure(-917, 'TBS01')), true, 'a database fenced serves nothing more');
+});
+
+/** Verifies: [PROTOCOL Errors and notices] a statement of a user dropped while its session is open, refused with 28000 of SQLCODE -919, loses the connection, the server ending it; one refused with 28T02 of SQLCODE -919 keeps it (P-ERRN-18; turborel#121). */
+test('a user dropped mid-session loses its connection', async () => {
+  const s = await server(async (peer) => {
+    await hello(peer);
+    peer.ready();
+    await peer.frame();
+    peer.error(new TurborelError(-919, '28T02', 'the certificate binds other ranges', { active: false }));
+    await peer.frame();
+    peer.complete();
+    await peer.frame();
+    peer.error(new TurborelError(-919, '28000', 'the user is dropped'));
+    peer.end();
+  });
+  const conn = await connectTo(s.target, 'ann', new Trust());
+  await assert.rejects(conn.query('VALUES 1'), isFailure(-919, '28T02'));
+  assert.equal(conn.isLost, false, '28T02 keeps it');
+  assert.equal((await conn.query('VALUES 1')).kind, 'done');
+  await assert.rejects(conn.query('VALUES 1'), isFailure(-919, '28000'));
+  assert.equal(conn.isLost, true, 'a user dropped loses it');
 });
 
 /** Verifies: [PROTOCOL Errors and notices] a statement refused with TBS01, its database's store taken by a newer opener, is given whole (-917), and the connection is dropped as lost: nothing more is sent on it, nor retried, and a pool takes it back no more. */

@@ -146,7 +146,8 @@ export class Link {
         return;
       } else if (reply.kind === 'error') {
         mechanism.refused();
-        throw this.#failed(reply.failure);
+        // Any refusal of the login closes the connection.
+        throw this.#lostBy(reply.failure);
       } else {
         throw this.#lose('the server sent no Ready');
       }
@@ -188,7 +189,8 @@ export class Link {
         [this.#authorization, this.#key, this.#server] = [reply.authorization, reply.key, reply.server];
         return;
       } else if (reply.kind === 'error') {
-        throw this.#failed(reply.failure);
+        // Any refusal of a change of user closes the connection.
+        throw this.#lostBy(reply.failure);
       } else {
         throw this.#lose('the server sent no Ready');
       }

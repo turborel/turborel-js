@@ -15,12 +15,14 @@ import type { TurborelError } from '../error.js';
 const CONNECTION_CLASS = '08';
 /** SQLSTATE 08003, connection does not exist, which names another connection and loses none. */
 const ANOTHER_CONNECTION = '08003';
-/** The SQLSTATE class of invalid authorization, which loses a connection being made. */
-const AUTHORIZATION_CLASS = '28';
 /** SQLSTATE TBS01, a database whose store a newer opener took, and TBR04, a member removed from its replica group: either serves nothing until it is stopped. */
 const SERVES_NOTHING = new Set(['TBS01', 'TBR04']);
+/** The SQLSTATE class of invalid authorization, which of SQLCODE -919 loses the connection. */
+const AUTHORIZATION_CLASS = '28';
 /** SQLCODE of a connection exception. */
 const SQLCODE_CONNECTION = -919;
+/** SQLSTATE 28T02, a node's certificate bound to other ranges, of SQLCODE -919, whose session the server keeps. */
+const OTHER_RANGES = '28T02';
 
 /** The capability each request with one needs, by its kind. */
 const NEEDED: Readonly<Partial<Record<Request['kind'], string>>> = {
@@ -71,17 +73,25 @@ export function capabilitiesOf(request: Request): string[] {
 
 /**
  * Whether `failure` loses the connection it came on: a connection
- * exception but 08003, credentials refused as the connection is made, or
- * a server that serves nothing more (`servesNothing`), which the driver
- * drops, never retries on, and a pool takes back no more.
+ * exception but 08003; a server that serves nothing more
+ * (`servesNothing`), which the driver drops, never retries on, and a pool
+ * takes back no more; or a refusal of class 28 of SQLCODE -919, as of
+ * credentials at login or of a user dropped while its session is open
+ * (turborel#121),
+ * but 28T02 of a statement on a compute node, whose session the server
+ * keeps (turborel-client drops it, turborel#120). A login or a change of
+ * user refused loses the connection as that request's refusal too.
  *
  * @param failure - the failure
  * @returns true if the server closes the connection after it
  */
 export function endsConnection(failure: TurborelError): boolean {
   const another = failure.sqlstate === ANOTHER_CONNECTION;
-  const connecting = failure.sqlcode === SQLCODE_CONNECTION && failure.sqlstate.startsWith(AUTHORIZATION_CLASS);
-  return (failure.sqlstate.startsWith(CONNECTION_CLASS) && !another) || connecting || servesNothing(failure);
+  const refused =
+    failure.sqlcode === SQLCODE_CONNECTION &&
+    failure.sqlstate.startsWith(AUTHORIZATION_CLASS) &&
+    failure.sqlstate !== OTHER_RANGES;
+  return (failure.sqlstate.startsWith(CONNECTION_CLASS) && !another) || refused || servesNothing(failure);
 }
 
 /**

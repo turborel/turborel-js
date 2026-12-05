@@ -77,7 +77,10 @@ connection. A round of the
 hosts that kept none, one refusing with 08T02 as its database is opened
 again, is made again after a wait, each twice the one before and at
 least as long as the round took and a millisecond, all within `connectTimeout` from the
-first round; with no timeout, none again. `present` holds a
+first round; with no timeout, none again. A login refused with 53100,
+the database waiting for room under its STORAGE.MAX_BYTES, passes to
+the next host and is no reason for another round, as it lasts until an
+operator acts. `present` holds a
 client certificate chain and key in memory, in place of `tls_certificate`
 and `tls_key`, for the connections made after. `role` gives the role
 a connection's session sees: by its SERVER_READ_ONLY status, else by

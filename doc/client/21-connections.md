@@ -130,12 +130,14 @@ display form.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 28000 | -919 | A password or SCRAM over plain TCP, refused before connecting; credentials the server refused, as the connection is made or its user changed; a SCRAM exchange whose server did not prove itself, or not bound under `require` |
+| 28000 | -919 | A password or SCRAM over plain TCP, refused before connecting; credentials the server refused, as the connection is made or its user changed; a statement of a user dropped while its session is open, the connection lost (turborel#121); a SCRAM exchange whose server did not prove itself, or not bound under `require` |
 | 08004 | -919 | The server refused the connection, as of a protocol version it does not speak, a database it does not serve, past its most connections before Hello, or a login while the database was opened again: connect again, as connecting by settings tries the next server |
 | 08006 | -919 | No connection made, in time; a TLS handshake that failed, as of a server no authority trusted vouches for; a wait that ran out; a reply longer than taken, or a frame malformed; a request of a capability not granted |
 | 08T01 | -919 | The database held REFUSED: given whole, never retried |
 | 08T02 | -919 | A login while the database is opened again in place; it passes once open |
+| 53100 | | A login while the database waits for room under its STORAGE.MAX_BYTES, which lasts until an operator acts |
 | 0P000 | -104 | A role named that is none, or granted neither to the user nor to PUBLIC; the connection closes |
+| 28T02 | -919 | A statement on a compute node of ranges its certificate does not bind: the connection kept, unlike other refusals of class 28 and SQLCODE -919, as the server keeps the session (turborel#120) |
 | TB920 | -920 | The statement was cancelled |
 | TBS01 | -917 | The database's store taken by a newer opener, so it serves nothing until stopped: the connection is dropped, as lost, and never retried |
 | TBR04 | -917 | A member removed from its replica group, serving nothing until stopped: as TBS01 |

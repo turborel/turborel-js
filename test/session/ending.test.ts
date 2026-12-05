@@ -274,9 +274,11 @@ const KEPT_FAILURES: readonly [string, number, boolean][] = [
   ['25000', -917, true],
   ['25001', -917, true],
   ['25006', -917, false],
+  ['28T02', -919, true],
+  ['53100', -904, true],
 ];
 
-/** Verifies: [PROTOCOL Errors and notices] a failure of class 40, the transaction rolled back, and TB911, TB918, TB910, TB912, TB914, TB915, TB916 and class 25 are each given whole as the server sent it, never as class 08, by the low-level client and the standard API alike; the connection is kept, the transaction active as the Error's flag says, and the statement never sent again (P-ERRN-13 to P-ERRN-17). */
+/** Verifies: [PROTOCOL Errors and notices] a failure of class 40, the transaction rolled back, and TB911, TB918, TB910, TB912, TB914, TB915, TB916, class 25, 28T02 of SQLCODE -919, decided by its SQLSTATE, and 53100 of a statement are each given whole as the server sent it, never as class 08, by the low-level client and the standard API alike; the connection is kept, the transaction active as the Error's flag says, and the statement never sent again (P-ERRN-13 to P-ERRN-18). */
 test("the server's failures that keep the connection", async () => {
   const sent: string[] = [];
   const s = await server(async (peer) => {

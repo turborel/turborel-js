@@ -402,6 +402,36 @@ test('a refusal of SQLCODE -917 in class 25 keeps its server', async () => {
   assert.equal(taken, 2, 'connected to again');
 });
 
+/** Verifies: [CLIENT Several servers] a login refused with 53100, the database waiting for room under its STORAGE.MAX_BYTES, passes to the next host and makes no further round of the hosts for it, decided by SQLSTATE 53100 at login alone (C-HOSTS-13). */
+test('a login refused with 53100 passes to the next host', async () => {
+  let refused = 0;
+  const full = await listen((socket) => {
+    refused += 1;
+    const peer = new Peer(socket);
+    void (async () => {
+      await peer.frame();
+      peer.error(new TurborelError(-904, '53100', 'the database waits for room under STORAGE.MAX_BYTES'));
+    })().catch(() => undefined);
+  });
+  const good = await listen((socket) => {
+    serve(socket);
+  });
+  const conn = await settings(
+    `turborel://ann@127.0.0.1:${String(full)},127.0.0.1:${String(good)}/?tls_mode=disable`,
+  ).connect();
+  assert.equal(conn.authorization, 'ANN');
+  conn.destroy();
+  assert.equal(refused, 1);
+  const began = performance.now();
+  await assert.rejects(
+    settings(`turborel://ann@127.0.0.1:${String(full)}/?tls_mode=disable&connect_timeout=5`).connect(),
+    isFailure(-904, '53100'),
+    'the one server its refusal, given whole',
+  );
+  assert.equal(refused, 2, 'no further round');
+  assert.ok(performance.now() - began < 1000, 'no wait for one');
+});
+
 /** Verifies: [CLIENT Several servers] a server that tells no SERVER_READ_ONLY has its role read from INFORMATION_SCHEMA.REPLICAS: PRIMARY read-write, another read-only, no row unknown, no table a server alone. */
 test('a role read from REPLICAS', async () => {
   const answers: ((peer: Peer) => void)[] = [
