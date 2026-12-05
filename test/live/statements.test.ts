@@ -432,7 +432,7 @@ test('an INSERT of several rows of large objects', async (t) => {
   await conn.terminate();
 });
 
-/** Verifies: [CLIENT Prepared statements] a `?`'s value cut to its type completes with the warning 01004, and the connection tells it: an INSERT's value, and a comparison's operand cast, of a query with ORDER BY or without; a `?` compared with a column as it is, never cut to the column's length, matches nothing longer and warns nothing. */
+/** Verifies: [CLIENT Prepared statements] a `?`'s value cut to its type completes with the warning 01004, and the connection tells it: an INSERT's value, and a comparison's operand cast, of a query with ORDER BY or without; a `?` compared with a column as it is, never cut to the column's length, matches nothing longer and warns nothing, and one past 32767 characters is refused with 07006; an UPDATE cuts with 01004 as an INSERT does. */
 test('a value cut to its parameter warns 01004', async (t) => {
   if (live(t) === undefined) return;
   const conn = await ann();
@@ -452,6 +452,15 @@ test('a value cut to its parameter warns 01004', async (t) => {
   const plain = await conn.prepare('SELECT V FROM CUT WHERE V = ?');
   assert.deepEqual(rowsOf(await conn.execute(plain, ['abcdefgh'])), [], 'compared whole, not cut to the column');
   assert.equal(conn.warning, undefined, 'and no warning');
+  await assert.rejects(
+    conn.execute(plain, ['x'.repeat(32_768)]),
+    (e: unknown) => (e as { sqlstate?: string }).sqlstate === '07006',
+    'past the longest',
+  );
+  const update = await conn.prepare('UPDATE CUT SET V = ?');
+  await conn.execute(update, ['vwxyz123']);
+  assert.equal(conn.warning, '01004', 'an UPDATE cuts too');
+  assert.deepEqual(rowsOf(await conn.query('SELECT V FROM CUT')), [['vwxyz']]);
   await conn.query('ROLLBACK');
   await conn.terminate();
 });
