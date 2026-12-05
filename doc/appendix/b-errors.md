@@ -67,6 +67,7 @@ going on, its `active` saying whether its transaction is still active.
 | 08004 | -919 | A login, or a change of user, refused while the database was opened again: connect again; no credential was refused, and connecting by settings tries the next server |
 | 08006 | -919 | A session of an earlier service of the server, as one begun before the database was opened again: the connection is lost; connect again |
 | 01T03 | none: a notice | The user's default role was passed over as the session began, a notice of severity WARNING before Ready |
+| 08007 | -922 | A commit in doubt: its outcome is unknown. The driver never sends the COMMIT or its transaction again, nor tries another server or a pooled connection for it; it gives the failure whole, and the program decides |
 | 08T01 | -919 | The connection refused while the database is held REFUSED: not to be retried, here or at another host |
 | 08T02 | -919 | A login refused while the database is opened again in place, as a replica's node starting, deposed or taking over: it passes once the database is open, and connecting by settings tries again within the connect timeout |
 | 0P000 | -104 | A role named at login, at ChangeUser or by Reset that is not granted; the connection closes |

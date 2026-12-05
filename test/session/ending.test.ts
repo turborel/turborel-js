@@ -13,6 +13,7 @@ import { writeFailure } from '../../src/codec/composite.js';
 import { REQUEST } from '../../src/codec/kinds.js';
 import { Reader } from '../../src/codec/reader.js';
 import { CANCEL_WITHIN, Canceller } from '../../src/session/cancel.js';
+import { Client } from '../../src/api/client.js';
 import { connectTo } from '../../src/session/connect.js';
 import { Connection, TERMINATE_WITHIN } from '../../src/session/connection.js';
 import type { OpenOptions } from '../../src/session/link.js';
@@ -224,4 +225,36 @@ test('a cancel gives up', async () => {
   });
   await assert.rejects(new Canceller(s.target, new Uint8Array(16)).cancel(50), isConnectionFailure);
   await assert.rejects(new Canceller(tcp('127.0.0.1', 9), new Uint8Array(16)).cancel(50), isConnectionFailure);
+});
+
+/** Verifies: [PROTOCOL Errors and notices] a COMMIT answered 08007, in doubt, is given whole to the program, by the low-level client and the standard API alike, and never sent again: no retry, replay or round. */
+test('a commit in doubt is given whole, never retried', async () => {
+  const commits: string[] = [];
+  const s = await server(async (peer) => {
+    for (;;) {
+      const frame = await peer.frame();
+      if (frame.kind !== REQUEST.QUERY) return;
+      const sql = new Reader(frame.body, 'request').string();
+      if (sql !== 'COMMIT') {
+        peer.complete({ active: true });
+        continue;
+      }
+      commits.push(sql);
+      peer.reply('E', (w) => {
+        writeFailure(w, new TurborelError(-922, '08007', 'the commit is in doubt: its outcome is unknown'));
+      });
+      peer.end();
+      return;
+    }
+  });
+  const inDoubt = (e: unknown): boolean =>
+    e instanceof TurborelError && e.sqlcode === -922 && e.sqlstate === '08007' && e.message.includes('in doubt');
+  const conn = await connectTo(s.target, 'ann', new Trust());
+  await conn.query('INSERT INTO T VALUES (1)');
+  await assert.rejects(conn.query('COMMIT'), inDoubt);
+  assert.deepEqual(commits, ['COMMIT'], 'sent once');
+  const client = new Client(await connectTo(s.target, 'ann', new Trust()));
+  await client.query('INSERT INTO T VALUES (2)');
+  await assert.rejects(client.commit(), inDoubt);
+  assert.deepEqual(commits, ['COMMIT', 'COMMIT'], 'once for each');
 });

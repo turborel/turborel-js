@@ -12,7 +12,10 @@ A transaction begins with the first statement and lasts until COMMIT or
 ROLLBACK, as SQL-92 has it. `inTransaction` says whether one is active,
 as the server said after the last statement. A COMMIT that fails, as of
 a deferred constraint not satisfied, rolls the transaction back and
-fails with SQLSTATE 40002.
+fails with SQLSTATE 40002. A COMMIT whose outcome is unknown fails with
+SQLSTATE 08007, a commit in doubt: the driver never sends it again,
+nor the transaction, and the program decides what to do, as by reading
+back what it wrote once it connects again.
 
 ## Autocommit
 
