@@ -58,11 +58,17 @@ there and still open, until `close` or the transaction's end. A cursor
 of a pool's client scrolls as any client's does, and `Readable.from`
 makes any cursor a Node.js stream of its rows.
 
+A cursor ends with its transaction. One left open as the transaction
+ends, by `commit`, `rollback` or a statement, is closed by the driver,
+since the server keeps it until it is closed (turborel#119), so its
+statement opens a cursor again; reading the one that ended fails 24000,
+and closing it sends nothing.
+
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 24000 | -501 | A prepared statement's cursor opened while another of it is open |
+| 24000 | -501 | A prepared statement's cursor opened while another of it is open; a cursor read after its transaction ended |
 | TB910 | -910 | `prior`, `first`, `last`, `absolute` or `relative` of a forward-only cursor, nothing sent |
 | TB920 | -920 | A fetch cancelled by the cursor's signal |
 

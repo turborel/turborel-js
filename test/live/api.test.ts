@@ -169,6 +169,52 @@ test('scrollable cursors', async (t) => {
   await client.commit();
 });
 
+/** Verifies: [CLIENT Prepared statements] a cursor left open as its transaction ends, by COMMIT or ROLLBACK, forward or scrollable, is closed by the driver, so its statement executes again rather than failing 24000, by the low-level client, the standard API and a pooled client alike; a close of it after is done (turborel#119). */
+test('a cursor left open as its transaction ends', async (t) => {
+  if (live(t) === undefined) return;
+  await using client = await withTable('KEPT', 3);
+  const conn = client.connection;
+  const s = await conn.prepare('SELECT ID FROM KEPT ORDER BY ID');
+  for (const end of ['COMMIT', 'ROLLBACK']) {
+    for (const scroll of [false, true]) {
+      assert.deepEqual((await conn.openCursor(s, [], { rows: 1, scroll })).rows, [[1n]]);
+      await conn.query(end);
+      assert.deepEqual(
+        (await conn.openCursor(s, [], { rows: 1, scroll })).rows,
+        [[1n]],
+        `${end}, scroll ${String(scroll)}`,
+      );
+      await conn.close(s);
+      await conn.query(end);
+    }
+  }
+  assert.deepEqual((await conn.openCursor(s, [], { rows: 1 })).rows, [[1n]]);
+  await conn.query('COMMIT');
+  await conn.close(s);
+  await conn.deallocate(s);
+  const all = await client.prepare('SELECT ID FROM KEPT ORDER BY ID');
+  const left = await all.cursor([], { batch: 1 });
+  assert.deepEqual(await left.next(), [1n]);
+  await client.commit();
+  await using again = await all.cursor([], { batch: 1 });
+  assert.deepEqual(await again.next(), [1n], 'executed again');
+  await left.close();
+  await again.close();
+  await all.close();
+  await client.commit();
+  await using pool = createPool(URI, { max: 1 });
+  {
+    await using pooled = await pool.connect();
+    const prepared = await pooled.prepare('SELECT ID FROM KEPT ORDER BY ID');
+    const scrolled = await prepared.cursor([], { scroll: true });
+    assert.deepEqual(await scrolled.last(), [3n]);
+    await pooled.rollback();
+    await using next = await prepared.cursor([], { scroll: true });
+    assert.deepEqual(await next.first(), [1n]);
+    await scrolled.close();
+  }
+});
+
 /** Verifies: [DESIGN] D2 transactions: a transaction's work committed as it succeeds, rolled back as it fails; autocommit. */
 test('transactions', async (t) => {
   if (live(t) === undefined) return;

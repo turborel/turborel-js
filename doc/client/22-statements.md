@@ -56,6 +56,7 @@ class Connection {
   openCursor(statement: Statement, values?: readonly Value[], options?: CursorOptions): Promise<Batch>;
   fetch(statement: Statement, options?: CursorOptions): Promise<Batch>;
   close(statement: Statement, cursor?: number): Promise<void>;
+  cursorOpening(statement: Statement, cursor?: number): number | undefined;
   describe(statement: Statement): Promise<Statement>;
   describeCursor(statement: Statement, cursor?: number): Promise<readonly Column[]>;
   deallocate(statement: Statement): Promise<void>;
@@ -100,6 +101,16 @@ last if negative) or `n` rows on (back if negative), and that row is
 the first it gives. A move off either end gives no row, and leaves the
 cursor there and open; `more` says whether the move found a row. A
 fetch that fails leaves the cursor where it was.
+
+A cursor ends with its transaction, but the server keeps it until it is
+closed, so the next Execute of its statement would fail 24000
+(turborel#119). As `query`, `queryInto`, `queryMany` or `execute` ends
+the transaction, by COMMIT, ROLLBACK or a statement of its own under
+autocommit, the connection closes each cursor it left open, and before
+`openCursor` or `execute` it closes any left from a transaction ended
+otherwise; a `close` of one of them after sends nothing.
+`cursorOpening` gives which opening of a statement's cursor is open,
+undefined once it is not.
 
 A statement's `parameters` are the ones `execute` takes values for, of a
 CALL not those of OUT parameters. `dynamicParameters` gives every `?` in

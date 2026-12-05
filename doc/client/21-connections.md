@@ -61,7 +61,11 @@ class Canceller {
 `mechanism`, as [Connecting](../user/02-connecting.md) tells. It asks
 for what `options.offer` asks, every capability but compression by
 default, and waits as `options.timeouts` says: 30 seconds to connect,
-begin TLS and for each step of the login, then without limit. Over TLS,
+begin TLS and for each step of the login, then without limit. Each
+limit is a timer of the monotonic clock, set as its wait begins; a
+signal interrupts no wait, Node.js making an interrupted read, write,
+accept or connect again, so a wait ends with the time left of its
+limit and the connection is not failed. Over TLS,
 1.3 alone unless the configuration says otherwise, it binds the
 mechanism to the connection's channel before the login. An offer's
 `ofDatabase` names the database the connection is of, and `withRole` the

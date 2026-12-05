@@ -311,3 +311,33 @@ test("the server's failures that keep the connection", async () => {
   conn.destroy();
   await client.close();
 });
+
+/** Verifies: [CLIENT Timeouts] a signal that interrupts a wait neither fails the connection nor begins its limit again: Node.js makes an interrupted read, write, accept or connect again, and each limit is a timer of the monotonic clock set as the wait began, so a wait a signal interrupts ends with the time left of its limit (C-TIME-8). */
+test('a signal interrupts no wait', { skip: process.platform === 'win32' && 'POSIX signals' }, async () => {
+  const signals: string[] = [];
+  const caught = (): void => {
+    signals.push('SIGWINCH');
+  };
+  process.on('SIGWINCH', caught);
+  const s = await server(async (peer) => {
+    const frame = await peer.frame();
+    if (frame.kind !== REQUEST.QUERY) return;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    peer.complete();
+    await peer.frame();
+  });
+  const conn = await connectTo(s.target, 'ann', new Trust(), { timeouts: { connect: 5000, read: 1000 } });
+  const raise = setInterval(() => process.kill(process.pid, 'SIGWINCH'), 20);
+  try {
+    assert.equal((await conn.query('VALUES 1')).kind, 'done', 'answered through the signals');
+    conn.setReadTimeout(150);
+    const began = performance.now();
+    await assert.rejects(conn.receive(), isConnectionFailure);
+    const waited = performance.now() - began;
+    assert.ok(waited >= 140 && waited < 600, `the limit's time, not begun again: ${String(waited)} ms`);
+  } finally {
+    clearInterval(raise);
+    process.off('SIGWINCH', caught);
+  }
+  assert.ok(signals.length >= 3, 'signals raised during the waits');
+});

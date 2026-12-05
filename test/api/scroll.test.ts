@@ -132,6 +132,8 @@ function fetch(peer: Peer, kept: Kept, r: Reader): void {
  */
 async function answer(peer: Peer): Promise<void> {
   let kept: Kept = { at: 0, scroll: false };
+  // The cursor stays open past its transaction's end until it is closed, as turborel#119 has it.
+  let open = false;
   for (;;) {
     const frame = await peer.frame();
     const r = new Reader(frame.body, 'request');
@@ -149,14 +151,31 @@ async function answer(peer: Peer): Promise<void> {
       readValues(r);
       const rows = r.u32();
       r.flag();
+      if (open) {
+        peer.error(new TurborelError(-501, '24000', 'the cursor is open', { active: true }));
+        continue;
+      }
       kept = { at: 0, scroll: tailOf(r).scroll };
       kept.at = send(peer, 1, rows, kept.scroll);
+      open = kept.scroll || (rows !== 0 && kept.at < ROWS.length);
     } else if (frame.kind === REQUEST.FETCH) {
       r.u32();
       fetch(peer, kept, r);
+    } else if (frame.kind === REQUEST.CLOSE) {
+      sent.push('close');
+      if (open) peer.complete({ active: true });
+      else peer.error(new TurborelError(-501, '24000', 'the cursor is not open', { active: true }));
+      open = false;
+    } else if (frame.kind === REQUEST.QUERY) {
+      const sql = r.string();
+      sent.push(sql);
+      peer.complete({ active: !['COMMIT', 'ROLLBACK'].includes(sql) });
     } else peer.complete({ active: true });
   }
 }
+
+/** The Close requests and the queries each server took, in order. */
+const sent: string[] = [];
 
 /**
  * A client of a scripted server that grants `granted`.
@@ -272,4 +291,36 @@ test('every surface scrolls', async () => {
     }
     await pool[Symbol.asyncDispose]();
   }
+});
+
+/** Verifies: [CLIENT Prepared statements] a cursor left open as its transaction ends, forward or scrollable, is closed by the driver, once, so its statement executes again; a reader of the cursor that ended fails 24000 rather than read the new one, and its close sends nothing (turborel#119). */
+test('a cursor left open as its transaction ends is closed', async () => {
+  const c = await client([SCROLL]);
+  const s = await c.prepare('SELECT ID FROM T');
+  for (const [end, scroll] of [
+    ['COMMIT', false],
+    ['ROLLBACK', true],
+  ] as const) {
+    sent.length = 0;
+    const left = await s.cursor([], { batch: 2, scroll });
+    assert.deepEqual(await left.next(), ['a']);
+    await c.query(end);
+    assert.deepEqual(sent, [end, 'close'], `${end}: closed once`);
+    const again = await s.cursor([], { batch: 2, scroll });
+    assert.deepEqual(await again.next(), ['a'], 'executed again');
+    if (!scroll) assert.deepEqual(await left.next(), ['b'], 'a row it took before');
+    await assert.rejects(scroll ? left.first() : left.next(), isFailure(-501, '24000'));
+    await left.close();
+    await again.close();
+    assert.deepEqual(sent, [end, 'close', 'close'], 'the one that ended closed by the driver alone');
+  }
+  const conn = c.connection;
+  const raw = await conn.prepare('SELECT ID FROM T');
+  await conn.openCursor(raw, [], { rows: 1 });
+  assert.equal(typeof conn.cursorOpening(raw), 'number');
+  await conn.query('COMMIT');
+  assert.equal(conn.cursorOpening(raw), undefined);
+  await conn.close(raw);
+  await conn.deallocate(raw);
+  await c.close();
 });
