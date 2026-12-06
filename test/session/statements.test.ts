@@ -428,3 +428,26 @@ test('nothing before Ready', async () => {
   assert.deepEqual(seen, ['H', 'Q']);
   conn.destroy();
 });
+
+/** Verifies: [CLIENT Prepared statements] a statement the program let go of unclosed is closed and destroyed before the next prepare, a failure of either passed over; one abandoned before the session's statements were forgotten is not. */
+test('statements abandoned are destroyed before the next prepare', async () => {
+  const seen: string[] = [];
+  const conn = await connect([], async (peer) => {
+    for (;;) {
+      const { letter } = await next(peer);
+      seen.push(letter);
+      if (letter === 'P') peer.reply('P', (w) => w.u32(0).u32(0).u32(0));
+      else if (letter === 'C') peer.error(new TurborelError(-501, '24000', 'the cursor is not open'));
+      else peer.complete();
+    }
+  });
+  const first = await conn.prepare('VALUES 1');
+  conn.abandon(first.number, conn.statementsOf);
+  conn.abandon(first.number + 1, conn.statementsOf - 1);
+  await conn.prepare('VALUES 2');
+  assert.deepEqual(seen, ['P', 'C', 'D', 'P'], 'its Close refused, its Deallocate sent all the same');
+  await conn.prepare('VALUES 3');
+  assert.deepEqual(seen.slice(4), ['P'], 'once');
+  conn.destroy();
+  conn.abandon(0, conn.statementsOf);
+});

@@ -57,6 +57,8 @@ class Connection {
   fetch(statement: Statement, options?: CursorOptions): Promise<Batch>;
   close(statement: Statement, cursor?: number): Promise<void>;
   cursorOpening(statement: Statement, cursor?: number): number | undefined;
+  readonly statementsOf: number;
+  abandon(number: number, of: number): void;
   describe(statement: Statement): Promise<Statement>;
   describeCursor(statement: Statement, cursor?: number): Promise<readonly Column[]>;
   deallocate(statement: Statement): Promise<void>;
@@ -110,6 +112,13 @@ D3680). A `fetch` of a cursor so closed fails 24000, and so does a
 `close` before. `cursorOpening` gives the serial number of the latest
 opening of a statement's cursor, so a reader can tell its cursor from a
 later one.
+
+A statement prepared here is the program's to `deallocate`; the
+connection keeps it until then, its reset, or its end. `abandon` notes a
+statement no one can reach any longer, of the life `statementsOf` gave
+as it was prepared: the connection closes its cursor and destroys it
+before its next prepare, as the standard API does for a statement
+collected unclosed; one of a life a reset ended is passed over.
 
 A statement's `parameters` are the ones `execute` takes values for, of a
 CALL not those of OUT parameters. `dynamicParameters` gives every `?` in

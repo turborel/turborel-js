@@ -19,6 +19,7 @@ import type { Value } from '../codec/values.js';
 import { TurborelError, apiMisuse } from '../error.js';
 import { SCROLL } from '../session/capabilities.js';
 import type { Statement } from '../session/statements.js';
+import { heldBy, kept, releasedWith } from './released.js';
 
 /** SQLCODE -501, of SQLSTATE 24000, a cursor not open, as the server gives it. */
 const SQLCODE_CURSOR = -501;
@@ -52,11 +53,19 @@ export interface CursorReadOptions {
   readonly scroll?: boolean;
 }
 
+/** How a cursor opens: as it reads, whether its statement is its own, and the prepared statement it is of. */
+interface Opening extends CursorReadOptions {
+  readonly owned: boolean;
+  readonly holder?: object;
+}
+
 /** A query's rows, as they are asked for. */
 export class Cursor implements AsyncIterable<readonly Value[]> {
   readonly #client: Client;
   readonly #statement: Statement;
   readonly #owned: boolean;
+  /** Its own statement's release once it is collected unclosed; none, of a prepared statement's. */
+  readonly #releasing: object | undefined;
   readonly #batch: number;
   readonly #signal: AbortSignal | undefined;
   readonly #scroll: boolean;
@@ -72,8 +81,11 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
    * @param statement - its statement
    * @param options - its batch, its signal, and whether its statement is its own
    */
-  private constructor(client: Client, statement: Statement, options: CursorReadOptions & { owned: boolean }) {
+  private constructor(client: Client, statement: Statement, options: Opening) {
     [this.#client, this.#statement, this.#owned] = [client, statement, options.owned];
+    this.#releasing = options.owned ? releasedWith(this, client.connection, statement.number) : undefined;
+    // The prepared statement it is of lives as long as it does, its statement not released while it is read.
+    if (options.holder !== undefined) heldBy(options.holder, this);
     this.#scroll = options.scroll === true && client.connection.has(SCROLL);
     // A scrollable cursor reads a row at a time, so where it is on the server is where its reader is.
     this.#batch = this.#scroll ? 1 : (options.batch ?? DEFAULT_CURSOR_BATCH);
@@ -89,12 +101,7 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
    * @param options - its batch, its signal, and whether its statement is its own
    * @returns the cursor
    */
-  static async open(
-    client: Client,
-    statement: Statement,
-    params: readonly Value[],
-    options: CursorReadOptions & { owned: boolean },
-  ): Promise<Cursor> {
+  static async open(client: Client, statement: Statement, params: readonly Value[], options: Opening): Promise<Cursor> {
     const cursor = new Cursor(client, statement, options);
     try {
       const batch = await client.turn(
@@ -248,6 +255,7 @@ export class Cursor implements AsyncIterable<readonly Value[]> {
     const conn = this.#client.connection;
     await this.#client.turn(async () => {
       if (open && !this.#superseded()) await closed(conn.close(this.#statement));
+      if (this.#releasing !== undefined) kept(this.#releasing);
       if (this.#owned) await conn.deallocate(this.#statement);
     });
   }

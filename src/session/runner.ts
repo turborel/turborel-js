@@ -40,6 +40,10 @@ type Rows = (readonly Value[])[];
 export class Runner extends Link {
   #nextStatement = 0;
   #autocommit = false;
+  /** The session's statements: once more as each Reset, or a pool's giving back, forgets them. */
+  #statements = 0;
+  /** The numbers of statements the program let go of without destroying them, to destroy before the next prepare. */
+  #abandoned: number[] = [];
   /** The serial number of each cursor's latest opening, by statement and cursor number. */
   readonly #openings = new Map<string, number>();
   #opened = 0;
@@ -183,6 +187,7 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 42000 if it is not preparable, or a `?` takes no type where it stands; 08006 if the connection is lost
    */
   async prepare(sql: string): Promise<Statement> {
+    await this.#releaseAbandoned();
     const statement = this.#nextStatement;
     this.#nextStatement = statement === LAST_NUMBER ? 0 : statement + 1;
     await this.send({ kind: 'prepare', statement, sql });
@@ -229,6 +234,44 @@ export class Runner extends Link {
   /** Numbers statements from 0 again, the session's statements gone with a reset. */
   protected forgetStatements(): void {
     this.#nextStatement = 0;
+    this.#statements += 1;
+    this.#abandoned = [];
+  }
+
+  /** @returns which of the session's lives its statements belong to, so one abandoned after a reset is not destroyed again */
+  get statementsOf(): number {
+    return this.#statements;
+  }
+
+  /**
+   * Notes a statement the program let go of without destroying it, as a
+   * standard API's statement or cursor is collected unclosed; it is closed
+   * and destroyed before the next prepare, so a connection never holds
+   * statements no one can reach. One of the session's earlier life, gone
+   * with a reset, is passed over.
+   *
+   * @param number - the statement's number
+   * @param of - the life of the session's statements it was prepared in
+   */
+  abandon(number: number, of: number): void {
+    if (of === this.#statements && !this.isLost) this.#abandoned.push(number);
+  }
+
+  /** Closes the cursor of each statement abandoned, if open, and destroys it, a failure of either passed over. */
+  async #releaseAbandoned(): Promise<void> {
+    for (const statement of this.#abandoned.splice(0)) {
+      for (const request of [
+        { kind: 'close', statement, cursor: 0 },
+        { kind: 'deallocate', statement },
+      ] as const) {
+        try {
+          await this.send(request);
+          await this.completion();
+        } catch {
+          // 24000, the cursor not open, or 26000; a connection lost tells the next request.
+        }
+      }
+    }
   }
 
   /**

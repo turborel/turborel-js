@@ -25,6 +25,7 @@ import type { Connection } from '../session/connection.js';
 import type { Outcome, Statement } from '../session/statements.js';
 import { type Key, KEYS, Options } from '../settings/options.js';
 import { Settings } from '../settings/settings.js';
+import { kept, releasedWith } from './released.js';
 
 /** SQLCODE of an invalid transaction state. */
 const SQLCODE_TRANSACTION_STATE = -917;
@@ -302,16 +303,18 @@ export class PreparedStatement {
   readonly #client: Client;
   /** The statement, as the low-level client gives it. */
   readonly statement: Statement;
+  readonly #release: object;
   #closed = false;
 
   /**
-   * A prepared statement of `client`.
+   * A prepared statement of `client`, its server statement released as it is closed, or once it is collected unclosed.
    *
    * @param client - its client
    * @param statement - the statement
    */
   constructor(client: Client, statement: Statement) {
     [this.#client, this.statement] = [client, statement];
+    this.#release = releasedWith(this, client.connection, statement.number);
   }
 
   /** @returns the columns of its rows, of a query; of a CALL, its output parameters' */
@@ -357,13 +360,14 @@ export class PreparedStatement {
    * @returns the cursor
    */
   cursor(params: readonly Value[] = [], options: CursorReadOptions = {}): Promise<Cursor> {
-    return Cursor.open(this.#client, this.statement, params, { ...options, owned: false });
+    return Cursor.open(this.#client, this.statement, params, { ...options, owned: false, holder: this });
   }
 
   /** Destroys it; again, nothing. */
   async close(): Promise<void> {
     if (this.#closed || this.#client.closed) return;
     this.#closed = true;
+    kept(this.#release);
     await this.#client.turn(() => this.#client.connection.deallocate(this.statement));
   }
 

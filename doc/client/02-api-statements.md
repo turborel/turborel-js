@@ -38,6 +38,16 @@ stays valid across transactions. `cursor` opens a cursor of it, a
 query. `close`, or `await using`, destroys it; `statement` gives the
 low-level client's statement.
 
+A statement's server resource is released as the program lets go of
+it. `close` and `await using` release it at once. A statement collected
+unclosed is closed and destroyed on its connection before that
+connection's next prepare, so a program that prepares per request
+never meets SERVER.MAX_STATEMENTS, 1024 a connection (TB918). A
+`query` with parameters, and a `Client.cursor`, prepare a statement of
+their own, released as the query completes and as the cursor closes or
+is collected. A pooled connection given back drops every statement of
+its session, and closing a client every statement of its connection.
+
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
@@ -45,6 +55,7 @@ low-level client's statement.
 | 42000 | -103 | A statement that cannot be prepared, or a `?` that takes no type where it stands |
 | 07001 | -921 | Values not one for each parameter |
 | 26000 | -921 | A statement closed |
+| TB918 | -918 | A connection holding SERVER.MAX_STATEMENTS statements, of the server's own count; one released as above never counts |
 
 ## EXAMPLES
 
