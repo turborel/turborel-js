@@ -7,12 +7,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { encodeRequest } from '../../src/codec/requests.js';
-import { ALL_CAPABILITIES, COLUMNS, DATABASE, ROLE, SCROLL } from '../../src/session/capabilities.js';
+import { ALL_CAPABILITIES, COLUMNS, DATABASE, RANGE, ROLE, SCROLL } from '../../src/session/capabilities.js';
 import { Cells } from '../../src/session/cells.js';
 import { Offer } from '../../src/session/told.js';
 import { isFailure } from '../support/failures.js';
 
-/** Verifies: [PROTOCOL Capabilities] `columns`, `database`, `role` and `scroll` are capabilities, the twenty-second to twenty-fifth of version 1's, asked for by default. */
+/** Verifies: [PROTOCOL Capabilities] `columns`, `database`, `role`, `scroll` and `range` are capabilities, the twenty-second to twenty-sixth of version 1's, asked for by default. */
 test('columns is asked for', () => {
   assert.equal(ALL_CAPABILITIES.indexOf(COLUMNS), 21);
   assert.deepEqual(
@@ -20,9 +20,10 @@ test('columns is asked for', () => {
       ALL_CAPABILITIES.indexOf(DATABASE),
       ALL_CAPABILITIES.indexOf(ROLE),
       ALL_CAPABILITIES.indexOf(SCROLL),
+      ALL_CAPABILITIES.indexOf(RANGE),
       ALL_CAPABILITIES.length,
     ],
-    [22, 23, 24, 25],
+    [22, 23, 24, 25, 26],
   );
   assert.ok(Offer.default().capabilities.includes(DATABASE) && Offer.default().capabilities.includes(ROLE));
   assert.ok(Offer.default().capabilities.includes(COLUMNS));

@@ -119,6 +119,12 @@ refused with 53100, the database waiting for room under its
 STORAGE.MAX_BYTES, passes to the next server and makes no round again,
 as only an operator ends that wait.
 
+`range=n` names the range of a cluster a connection is for. A node that
+does not write it refuses with 08T03 and the address of the node that
+does, which is tried at once, as far as three times in a row, before
+the next host (Turborel's RULES.md D3610). A server that is no node of
+a cluster refuses it with 08004. TURBOREL_RANGE sets it too.
+
 `target=read-write` keeps a server that takes changes: a server alone,
 or its group's primary. `target=read-only` keeps a replica that follows
 its group. A server tells each session whether it takes changes, as its

@@ -66,7 +66,17 @@ SCRAM with a password, else by the certificate named, else by trust,
 binding SCRAM as `bindingFor` says: `channelBinding` where named, else
 `require` over TLS that `verify-ca` or `verify-full` verifies, and asks for every capability but
 compression, and the attribute `application` if `applicationName` is
-set, naming `database` and `role` where set. A server whose role is not
+set, naming `database` and `role` where set, and `range` as the
+attribute of that name. Every Hello asks for the capability `range`,
+whether or not the settings name a range, as a compute node or follower
+whose range keeps bounds refuses one that does not with 08T04
+(Turborel's RULES.md D3610, D3619). A refusal of 08T03, from a node of
+a cluster that does not write the range named, is followed at once to
+the node its detail names, `host:port` or `[address]:port`, its
+certificate verified for that host, as far as three times in a row,
+then the next host; one naming no node, or a fourth, is a refusal like
+any other. A refusal of 08T04 is passed for the next host, and never
+made again in a later round. A server whose role is not
 `target` is left. A refusal of SQLSTATE 08T01, the database held
 REFUSED, is given at once, and no next host is tried. A server that
 refuses with TBS01, its database's store taken by a newer opener, or
@@ -90,9 +100,11 @@ INFORMATION_SCHEMA.REPLICAS. `modeConfig` gives the TLS of a mode.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 08001 | -919 | A setting that cannot be read, as a `tls_least_version` of neither version, a `tls_key_exchange` of no group, an unknown one or one twice, or an `application_name` past 1024 bytes, before any connection; a service file that cannot be read, or has no section of the name; no user named; no server kept of several, each named and why; a server not of the role asked |
+| 08001 | -919 | A setting that cannot be read, as a `tls_least_version` of neither version, a `tls_key_exchange` of no group, an unknown one or one twice, an `application_name` past 1024 bytes, or a `range` that is no whole number from 1, before any connection; a service file that cannot be read, or has no section of the name; no user named; no server kept of several, each named and why; a server not of the role asked |
 | 28000 | -919 | A password over plain TCP; channel binding required that cannot be; no server kept, the last refusing the user |
 | 08T01 | -919 | The database held REFUSED, never retried, no next host tried |
+| 08T03 | -919 | Sent on three times in a row, or to no node it names, as of one server tried |
+| 08T04 | -919 | A server whose range keeps bounds, where `range` was not asked, as of one server tried |
 | 08006 | -919 | A server not reached, or not in time; a TLS handshake that failed; no authority trusted for `verify-ca` or `verify-full`; a certificate named without its key, or a file that cannot be read |
 
 Of one server tried, its own failure is given.

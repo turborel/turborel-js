@@ -20,6 +20,8 @@ import type { DebugEvent } from '../codec/debug.js';
 
 /** The connection attribute that names the program, which the server shows in INFORMATION_SCHEMA.CONNECTIONS. */
 export const APPLICATION = 'application';
+/** The connection attribute naming a cluster's range, as the setting `range` gives it. */
+export const RANGE_ATTRIBUTE = 'range';
 
 /** The most notices kept for a connection with no handler, the oldest dropped past them. */
 export const KEPT_NOTICES = 64;
@@ -122,6 +124,23 @@ export class Offer {
    */
   attribute(name: string, value: string): Offer {
     return new Offer(this.capabilities, [...this.attributes, [name, value]], this.compressFrom, this.#named);
+  }
+
+  /**
+   * It, naming the range of a cluster the connection is for: the attribute
+   * `range`, any of that name before replaced (Turborel's RULES.md D3610).
+   *
+   * @param range - the range, a whole number from 1
+   * @returns the offer
+   */
+  inRange(range: bigint): Offer {
+    const others = this.attributes.filter(([name]) => name !== RANGE_ATTRIBUTE);
+    return new Offer(
+      this.capabilities,
+      [...others, [RANGE_ATTRIBUTE, range.toString()]],
+      this.compressFrom,
+      this.#named,
+    );
   }
 
   /**

@@ -209,3 +209,12 @@ test('a database and a role named', async (t) => {
   await owner.query('COMMIT');
   await owner.terminate();
 });
+
+/** Verifies: [CLIENT Connecting by settings] [PROTOCOL Hello 'H'] a server that is no node of a cluster takes a Hello asking for `range`, as every Hello does, and refuses one naming a range with 08004 (P-CAP-27, C-OPT-29; Turborel's RULES.md D3610). */
+test('a range named of a server of no cluster', async (t) => {
+  if (live(t) === undefined) return;
+  const plain = await settings(`turborel://ann@${AT}/?tls_mode=disable`).connect();
+  assert.ok(plain.granted.includes('range'), 'range asked, and granted');
+  await plain.terminate();
+  await assert.rejects(settings(`turborel://ann@${AT}/?tls_mode=disable&range=1`).connect(), isFailure(-919, '08004'));
+});

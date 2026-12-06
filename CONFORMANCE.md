@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 316 |
+| The protocol | 317 |
 | The client library | 111 |
-| Settings, pipelines and pools | 94 |
-| All but the standard API | 521 |
+| Settings, pipelines and pools | 98 |
+| All but the standard API | 526 |
 
 ---
 
@@ -333,6 +333,7 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-CAP-24 | `database` *(extension)*: asked to say Hello names its database, tag 21, which every server of the release reads, granted or not | `[PROTOCOL Capabilities]` | done |
 | P-CAP-25 | `role` *(extension)*: asked to say Hello and ChangeUser name the role the session sets, tag 22, which every server of the release reads, granted or not | `[PROTOCOL Capabilities]` | done |
 | P-CAP-26 | `scroll` *(extension)*: a query's cursor opened scrollable, tag 23 on Execute, and moved by a Fetch's orientation, tag 24 | `[PROTOCOL Capabilities]` | done |
+| P-CAP-27 | `range` *(extension)*: asked in every Hello, whether or not the settings name a range, so a compute node or follower whose range keeps bounds serves the connection; one that does not ask is refused there before the user is proved with SQLSTATE 08T04 (Turborel's RULES.md D3610, D3619) | `[PROTOCOL Capabilities]` | done |
 
 ### The end of a connection
 
@@ -878,6 +879,8 @@ From `doc/client/04-library-connections.md`, Connection Settings, Pipelines and 
 | C-OPT-24 | `database`: the database of those the server serves, an identifier *(extension)*; none, the server's default | `[CLIENT Where settings come from]` | done |
 | C-OPT-25 | `role`: the role the session sets as it signs in, as SET ROLE of it would *(extension)*; none, the user's default role | `[CLIENT Where settings come from]` | done |
 | C-OPT-26 | TURBOREL_DATABASE and TURBOREL_ROLE | `[CLIENT Where settings come from]` | done |
+| C-OPT-28 | `range`: the range of a cluster the connection is for, a whole number from 1, sent as Hello's attribute `range` *(extension)*; none, no attribute; a server that is no node of a cluster refuses it with SQLSTATE 08004 | `[CLIENT Where settings come from]` | done |
+| C-OPT-29 | TURBOREL_RANGE | `[CLIENT Where settings come from]` | done |
 
 ### The connection URI
 
@@ -921,6 +924,8 @@ From `doc/client/04-library-connections.md`, Connection Settings, Pipelines and 
 | C-HOSTS-11 | A server that answers SQLSTATE TBS01 is passed for the next host, as one gone: with several hosts, connecting or a pool's next connection moves to the next, never sending to that server again on its own; the decision is by SQLSTATE TBS01 alone, never by SQLCODE, as -917 is also every class 25 state, a backup's 25000 refusal of a change among them, whose server is healthy | `[CLIENT Several servers]` | done |
 | C-HOSTS-12 | A server that answers SQLSTATE TBR04, a member removed from its group, is passed for the next host, as one gone: with several hosts, connecting or a pool's next connection moves to the next, never sending to that server again on its own; the decision is by SQLSTATE TBR04 alone, never by SQLCODE, as -917 is also every class 25 state, a backup's 25000 refusal of a change among them, whose server is healthy | `[CLIENT Several servers]` | done |
 | C-HOSTS-13 | "A login refused with 53100 while the database waits for room under its STORAGE.MAX_BYTES to be opened again is no such moment's wait, as it lasts until an operator raises the limit or frees files, so a client passes to its next host and does not make the round again for it" (The Native Protocol; Turborel's RULES.md D3641): decided by SQLSTATE 53100 at login alone | `[CLIENT Several servers]` | done |
+| C-HOSTS-14 | A refusal of SQLSTATE 08T03 whose detail, tag 8, names a host and a port, an IPv6 address in brackets, is followed at once: that address is connected to next, with the same settings and its certificate verified for the host the address names, as far as three times in a row, before the next host of the settings; an 08T03 with no detail, or a fourth, is a refusal like any other (Turborel's RULES.md D3610) | `[CLIENT Several servers]` | done |
+| C-HOSTS-15 | A refusal of SQLSTATE 08T04, a range that keeps bounds and a client that did not ask for `range`, is given as the server told it and is never made again in a later round; with several hosts the next is tried (Turborel's RULES.md D3619) | `[CLIENT Several servers]` | done |
 
 ### TLS by mode
 

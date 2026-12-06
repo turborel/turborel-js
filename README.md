@@ -25,7 +25,7 @@ client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
 1.3 with ML-KEM key exchange where Node.js's TLS has it, client
 certificates from files or memory, SCRAM-SHA-256 and SCRAM-SHA-256-PLUS,
-a database and a role named at login, prepared statements and cursors,
+a database, a role and a cluster's range named at login, prepared statements and cursors,
 scrollable cursors, an extension,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines

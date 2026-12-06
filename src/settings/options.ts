@@ -55,6 +55,7 @@ export const KEYS = [
   'server_name',
   'database',
   'role',
+  'range',
   'tls_least_version',
   'tls_key_exchange',
 ] as const;
@@ -77,6 +78,7 @@ export const ENVIRONMENT: readonly (readonly [string, Key])[] = [
   ['TURBOREL_PASSFILE', 'passfile'],
   ['TURBOREL_DATABASE', 'database'],
   ['TURBOREL_ROLE', 'role'],
+  ['TURBOREL_RANGE', 'range'],
 ];
 
 /** The scheme a connection URI begins with. */

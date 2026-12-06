@@ -29,6 +29,7 @@ one; what it says; and its default. Then a pool's settings.
 | `tls_least_version` | | `1.2` or `1.3`, the least TLS version taken | `1.3` |
 | `tls_key_exchange` | | The key exchange groups offered, by commas, in order, of `X25519MLKEM768`, `SECP256R1MLKEM768`, `MLKEM768`, `MLKEM1024`, `X25519`, `SECP256R1`, `SECP384R1`; one Node.js's TLS lacks is left out | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | TURBOREL_DATABASE | The database of those the server serves, an identifier *(extension)* | the server's default |
+| `range` | TURBOREL_RANGE | The range of a cluster the connection is for, a whole number from 1, sent as Hello's attribute `range`; a node that does not write it sends the connection on to the one that does, and a server that is no node of a cluster refuses it with 08004 (Turborel's RULES.md D3610) *(extension)* | none |
 | `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE of it would *(extension)* | the user's default role |
 
 The layers, each setting taken from the first that has it: the

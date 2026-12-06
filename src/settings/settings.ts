@@ -35,6 +35,8 @@ export const DEFAULT_SERVICE_FILE = '.turborel_service.conf';
 export const DEFAULT_PASSFILE = '.turborel_pass';
 
 /** What separates the hosts of a list, and their ports. */
+/** The largest range, a u64's largest. */
+const MAX_RANGE = 0xffff_ffff_ffff_ffffn;
 const LIST = ',';
 /** The largest port. */
 const MAX_PORT = 65_535;
@@ -127,6 +129,20 @@ function hosts(names: string, ports: string): Host[] {
 }
 
 /**
+ * A range of a cluster, as the setting `range` names it (Turborel's RULES.md D3610).
+ *
+ * @param key - the setting
+ * @param text - its text
+ * @returns the range
+ * @throws {@link TurborelError} 08001 unless it is a whole number from 1
+ */
+function rangeOf(key: string, text: string): bigint {
+  const range = /^\d+$/u.test(text) ? BigInt(text) : 0n;
+  if (range < 1n || range > MAX_RANGE) throw invalid(`${key} is ${text}, not a range: a whole number from 1`);
+  return range;
+}
+
+/**
  * A connection attribute's value, within the protocol's bounds, as the server would fail the connection of a Hello past them.
  *
  * @param key - the setting
@@ -192,6 +208,8 @@ export class Settings {
   readonly database: string | undefined;
   /** The role its session sets as it signs in, `role`; none, the user's default role. */
   readonly role: string | undefined;
+  /** The range of a cluster the connection is for, `range`, a whole number from 1; none, no range named. */
+  readonly range: bigint | undefined;
   /** The SCRAM keys of its connections, so a reconnection skips their derivation. */
   readonly keyCache = new KeyCache();
   /** Each server found serving nothing, TBS01 or TBR04, by where it is, and why: passed for the next host from then on. */
@@ -233,6 +251,7 @@ export class Settings {
     const key = get('tls_key');
     const serverName = get('server_name');
     [this.database, this.role] = [get('database'), get('role')];
+    this.range = read('range', rangeOf, undefined);
     const least = read('tls_least_version', (k, t) => word(k, t, ['1.2', '1.3'] as const), '1.3' as const);
     this.#tls = {
       leastVersion: least,
