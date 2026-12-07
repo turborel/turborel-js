@@ -85,7 +85,8 @@ read or any statement later, is passed for the next from then on, by a
 later `connect` of the same settings and by their pool's next
 connection. A round of the
 hosts that kept none, one refusing with 08T02 as its database is opened
-again, is made again after a wait, each twice the one before and at
+again, or as a replica's database made anew or of a log lost awaits its
+group's state, is made again after a wait, each twice the one before and at
 least as long as the round took and a millisecond, all within `connectTimeout` from the
 first round; with no timeout, none again. A login refused with 53100,
 the database waiting for room under its STORAGE.MAX_BYTES, passes to

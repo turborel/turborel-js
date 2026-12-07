@@ -135,7 +135,7 @@ display form.
 | 08004 | -919 | The server refused the connection, as of a protocol version it does not speak, a database it does not serve, past its most connections before Hello, or a login while the database was opened again: connect again, as connecting by settings tries the next server |
 | 08006 | -919 | No connection made, in time; a TLS handshake that failed, as of a server no authority trusted vouches for; a wait that ran out; a reply longer than taken, or a frame malformed; a request of a capability not granted |
 | 08T01 | -919 | The database held REFUSED: given whole, never retried |
-| 08T02 | -919 | A login while the database is opened again in place; it passes once open |
+| 08T02 | -919 | A login while the database is opened again in place, or while a replica's database made anew, or whose log was lost, awaits its group's state; it passes once open or the state is installed |
 | 53100 | | A login while the database waits for room under its STORAGE.MAX_BYTES, which lasts until an operator acts |
 | 0P000 | -104 | A role named that is none, or granted neither to the user nor to PUBLIC; the connection closes |
 | 28T02 | -104 | A statement on a compute node of ranges its certificate does not bind: the connection kept, as of any class 28 but SQLCODE -919 (Turborel's RULES.md D3720) |

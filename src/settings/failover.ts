@@ -39,7 +39,7 @@ const UNABLE_TO_CONNECT = '08001';
 const REFUSED_CLASS = '28';
 /** SQLSTATE 08T01: the connection refused while the database is held REFUSED, not to be retried. */
 const NOT_RETRIED = '08T01';
-/** SQLSTATE 08T02: a login refused while the database is opened again in place; it passes once open. */
+/** SQLSTATE 08T02: a login refused while the database is opened again in place, or a replica's made anew awaits its group's state; it passes once open. */
 const REOPENING = '08T02';
 /** SQLSTATE 08T04: refused as the client did not ask for `range`, not to be made again. */
 const RANGE_NOT_ASKED = '08T04';
@@ -252,7 +252,7 @@ export function noneKept(tried: readonly [string, TurborelError][]): TurborelErr
  * A connection to the first server, of the hosts in the order the settings
  * say, that can be reached, logs the user in and is of the role asked. A
  * round of the hosts that kept none, one refusing with 08T02 as its
- * database is opened again, is made again after a wait, as
+ * database is opened again or awaits its group's state, is made again after a wait, as
  * turborel-client's `failover/again.rs` makes it (`again`).
  *
  * @param settings - the settings
@@ -413,7 +413,7 @@ export function pause(before: number, round: number): number {
 
 /**
  * Whether a round that kept none is made again: one of its hosts refused
- * with 08T02, its database opened again, and the wait ends within the
+ * with 08T02, its database opened again or awaiting its group's state, and the wait ends within the
  * connect timeout from the first round; with no timeout, never.
  *
  * @param tried - each host and why it was not kept
