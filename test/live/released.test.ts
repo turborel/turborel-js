@@ -21,7 +21,7 @@ const URI = `turborel://ann@127.0.0.1:${String(PORT)}/?tls_mode=disable`;
 /** Statements prepared on one connection, past the server's most. */
 const MANY = 3000;
 
-/** Verifies: [CLIENT Prepared statements] statements prepared per request on one connection, each closed by `await using`, a query with parameters, or a cursor of its own statement left early, are each released, so 3000 of each never meet TB918. */
+/** Verifies: [CLIENT Prepared statements] statements prepared per request on one connection, each closed by `await using`, a query with parameters, or a cursor of its own statement left early, are each released, so 3000 of each never meet TB918 (C-PREP-10). */
 test('statements released per request', async (t) => {
   if (live(t) === undefined) return;
   await using client = await connect(URI);
@@ -38,7 +38,7 @@ test('statements released per request', async (t) => {
   await client.commit();
 });
 
-/** Verifies: [CLIENT Prepared statements] statements and cursors of their own the program drops unclosed are released once collected, before the next prepare, on a client and a pooled client, so 3000 never meet TB918. */
+/** Verifies: [CLIENT Prepared statements] statements and cursors of their own the program drops unclosed are released once collected, before the next statement request, on a client and a pooled client, so 3000 never meet TB918 (C-PREP-10). */
 test('statements released once collected', async (t) => {
   if (live(t) === undefined) return;
   setFlagsFromString('--expose-gc');

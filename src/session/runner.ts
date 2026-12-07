@@ -42,7 +42,7 @@ export class Runner extends Link {
   #autocommit = false;
   /** The session's statements: once more as each Reset, or a pool's giving back, forgets them. */
   #statements = 0;
-  /** The numbers of statements the program let go of without destroying them, to destroy before the next prepare. */
+  /** The numbers of statements the program let go of without destroying them, to destroy before the next statement request. */
   #abandoned: number[] = [];
   /** The serial number of each cursor's latest opening, by statement and cursor number. */
   readonly #openings = new Map<string, number>();
@@ -103,6 +103,7 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the statement's failure, as the server reports it; 08006 if the connection is lost
    */
   async query(sql: string): Promise<Outcome> {
+    await this.#releaseAbandoned();
     await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: false });
     return this.queryReply();
   }
@@ -126,6 +127,7 @@ export class Runner extends Link {
    * @throws {@link TurborelError} as `query`; a query's failure after some rows went to the sink
    */
   async queryInto(sql: string, sink: Sink): Promise<Streamed> {
+    await this.#releaseAbandoned();
     await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: false });
     const first = await this.receive();
     if (first.kind === 'complete') return { kind: 'done', completion: first.completion };
@@ -151,6 +153,7 @@ export class Runner extends Link {
    * @throws {@link TurborelError} 08006 if `multi-statement` was not granted, or the connection is lost
    */
   async queryMany(sql: string): Promise<Ran> {
+    await this.#releaseAbandoned();
     await this.send({ kind: 'query', sql, ends: this.#autocommit, attributes: this.told.carried(), multi: true });
     const outcomes: Outcome[] = [];
     for (;;) {
@@ -210,6 +213,7 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 07001 if the values are not one for each parameter; the statement's; 08006 if the connection is lost
    */
   async execute(statement: Statement, values: readonly Value[] = []): Promise<Outcome> {
+    await this.#releaseAbandoned();
     await this.#execute(statement, values, { ends: this.#autocommit });
     return this.executeReply(statement);
   }
@@ -246,7 +250,9 @@ export class Runner extends Link {
   /**
    * Notes a statement the program let go of without destroying it, as a
    * standard API's statement or cursor is collected unclosed; it is closed
-   * and destroyed before the next prepare, so a connection never holds
+   * and destroyed before the connection's next statement request, a
+   * Query, Prepare or Execute (a pipeline's or a copy's requests not
+   * among them), so a connection never holds
    * statements no one can reach. One of the session's earlier life, gone
    * with a reset, is passed over.
    *
@@ -287,6 +293,7 @@ export class Runner extends Link {
    * @throws {@link TurborelError} the server's: 24000 if the cursor is open; as `execute`; 08006 for a cursor not 0 if `cursors` was not granted
    */
   async openCursor(statement: Statement, values: readonly Value[] = [], options: CursorOptions = {}): Promise<Batch> {
+    await this.#releaseAbandoned();
     const ends = this.#autocommit && this.has(cap.FETCH_ENDS);
     await this.#execute(statement, values, { ends, ...options });
     this.#opened += 1;

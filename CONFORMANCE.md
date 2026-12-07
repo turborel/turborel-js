@@ -58,9 +58,9 @@ The same in every driver; the status of each row is in its table.
 | Part | Rows |
 |---|---|
 | The protocol | 317 |
-| The client library | 111 |
+| The client library | 112 |
 | Settings, pipelines and pools | 98 |
-| All but the standard API | 526 |
+| All but the standard API | 527 |
 
 ---
 
@@ -717,6 +717,7 @@ From `doc/client/03-library.md`, The Client Library.
 | C-PREP-7 | A column's declared type, its name and as SQL writes it, granted `declared-types`, which connecting asks for; the type written gives the declared type where told, else the type its tag says | `[CLIENT Prepared statements]` | done |
 | C-PREP-8 | A prepared CALL's parameters each with its mode (IN, INOUT, OUT) and ordinal position, granted `parameter-modes`, which connecting asks for; an OUT parameter is described, given no value, and read back from the CALL's result | `[CLIENT Prepared statements]` | done |
 | C-PREP-9 | A string parameter compared with a column is never cut to the column's length (an over-long one matches nothing and warns nothing); one longer than the longest of its kind, 32767 characters or octets, is refused with SQLSTATE 07006; an INSERT or UPDATE into a shorter column still cuts it with 01004 | `[CLIENT Prepared statements]` | done |
+| C-PREP-10 | A statement the program lets go of, by the standard API's close or dispose or by the object being freed, has its server statement deallocated before the connection's next request, and a statement cache is bounded below SERVER.MAX_STATEMENTS, so ordinary use never meets TB918 | `[CLIENT Prepared statements]` | done |
 | C-SCROLL-1 | A prepared query's cursor opened scrollable and moved Next, Prior, First, Last, Absolute(j) and Relative(j), the row moved to given first; a move off either end gives none and leaves the cursor open until it is closed | `[CLIENT Prepared statements]` | done |
 
 ### Debugging routines
@@ -1009,4 +1010,4 @@ later decision of RULES.md.
 | S-API-8 | Exact numbers as `bigint`, `Decimal` and `DecFloat` | `[DESIGN] D11` | done |
 | S-API-9 | Large objects as Node.js streams | `[DESIGN] D2` | done |
 | S-API-10 | A statement cancelled by an `AbortSignal` | `[DESIGN] D2` | done |
-| S-API-11 | A statement's server resource released as the program lets go of it: `close`, `await using`, a query's or a cursor's own statement as it completes or closes, and a statement or cursor of its own collected unclosed, before the connection's next prepare | `[DESIGN] D2` | done |
+| S-API-11 | A statement's server resource released as the program lets go of it: `close`, `await using`, a query's or a cursor's own statement as it completes or closes, and a statement or cursor of its own collected unclosed, before the connection's next statement request, a Query, Prepare or Execute | `[DESIGN] D2` | done |

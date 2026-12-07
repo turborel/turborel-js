@@ -2,7 +2,7 @@
  * Server statements released as the program lets go of them: a standard
  * API statement or cursor of its own statement that is collected
  * unclosed has its statement closed and destroyed on its connection
- * before the next prepare, so a program that prepares a statement per
+ * before the next statement request, so a program that prepares a statement per
  * request never reaches SERVER.MAX_STATEMENTS. Closing it, or
  * `await using`, releases it at once.
  *

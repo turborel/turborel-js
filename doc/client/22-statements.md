@@ -117,7 +117,7 @@ A statement prepared here is the program's to `deallocate`; the
 connection keeps it until then, its reset, or its end. `abandon` notes a
 statement no one can reach any longer, of the life `statementsOf` gave
 as it was prepared: the connection closes its cursor and destroys it
-before its next prepare, as the standard API does for a statement
+before its next statement request, as the standard API does for a statement
 collected unclosed; one of a life a reset ended is passed over.
 
 A statement's `parameters` are the ones `execute` takes values for, of a

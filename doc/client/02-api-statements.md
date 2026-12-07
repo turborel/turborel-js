@@ -41,7 +41,7 @@ low-level client's statement.
 A statement's server resource is released as the program lets go of
 it. `close` and `await using` release it at once. A statement collected
 unclosed is closed and destroyed on its connection before that
-connection's next prepare, so a program that prepares per request
+connection's next statement request, a Query, Prepare or Execute, so a program that prepares per request
 never meets SERVER.MAX_STATEMENTS, 1024 a connection (TB918). A
 `query` with parameters, and a `Client.cursor`, prepare a statement of
 their own, released as the query completes and as the cursor closes or

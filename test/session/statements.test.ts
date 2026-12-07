@@ -429,8 +429,8 @@ test('nothing before Ready', async () => {
   conn.destroy();
 });
 
-/** Verifies: [CLIENT Prepared statements] a statement the program let go of unclosed is closed and destroyed before the next prepare, a failure of either passed over; one abandoned before the session's statements were forgotten is not. */
-test('statements abandoned are destroyed before the next prepare', async () => {
+/** Verifies: [CLIENT Prepared statements] a statement the program let go of unclosed is closed and destroyed before the next statement request, a failure of either passed over; one abandoned before the session's statements were forgotten is not (C-PREP-10). */
+test('statements abandoned are destroyed before the next statement request', async () => {
   const seen: string[] = [];
   const conn = await connect([], async (peer) => {
     for (;;) {
@@ -448,6 +448,9 @@ test('statements abandoned are destroyed before the next prepare', async () => {
   assert.deepEqual(seen, ['P', 'C', 'D', 'P'], 'its Close refused, its Deallocate sent all the same');
   await conn.prepare('VALUES 3');
   assert.deepEqual(seen.slice(4), ['P'], 'once');
+  conn.abandon(first.number, conn.statementsOf);
+  await conn.query('VALUES 4');
+  assert.deepEqual(seen.slice(5), ['C', 'D', 'Q'], 'before a Query too');
   conn.destroy();
   conn.abandon(0, conn.statementsOf);
 });
