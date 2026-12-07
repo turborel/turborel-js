@@ -1010,4 +1010,3 @@ later decision of RULES.md.
 | S-API-8 | Exact numbers as `bigint`, `Decimal` and `DecFloat` | `[DESIGN] D11` | done |
 | S-API-9 | Large objects as Node.js streams | `[DESIGN] D2` | done |
 | S-API-10 | A statement cancelled by an `AbortSignal` | `[DESIGN] D2` | done |
-| S-API-11 | A statement's server resource released as the program lets go of it: `close`, `await using`, a query's or a cursor's own statement as it completes or closes, and a statement or cursor of its own collected unclosed, before the connection's next statement request, a Query, Prepare or Execute | `[DESIGN] D2` | done |
