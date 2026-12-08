@@ -7,6 +7,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # No release under 14 days old (RULES.md R-DEP-4).
+    cooldown:
+      default-days: 14
     groups:
       lint:
         patterns: ["eslint", "@eslint/*", "eslint-plugin-*", "typescript-eslint"]
@@ -23,3 +26,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # No release under 14 days old (RULES.md R-DEP-4).
+    cooldown:
+      default-days: 14
