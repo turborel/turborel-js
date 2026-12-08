@@ -274,12 +274,13 @@ const KEPT_FAILURES: readonly [string, number, boolean][] = [
   ['25000', -917, true],
   ['25001', -917, true],
   ['25006', -917, false],
+  ['25007', -917, true],
   ['28T02', -104, true],
   ['28000', -104, true],
   ['53100', -904, true],
 ];
 
-/** Verifies: [PROTOCOL Errors and notices] a failure of class 40, the transaction rolled back, and TB911, TB918, TB910, TB912, TB914, TB915, TB916, class 25, a statement's class 28, 28T02 and the 28000 of SET SESSION AUTHORIZATION, of SQLCODE -104 (Turborel's RULES.md D3720), and 53100 of a statement are each given whole as the server sent it, never as class 08, by the low-level client and the standard API alike; the connection is kept, the transaction active as the Error's flag says, and the statement never sent again (P-ERRN-13 to P-ERRN-18). */
+/** Verifies: [PROTOCOL Errors and notices] a failure of class 40, the transaction rolled back, and TB911, TB918, TB910, TB912, TB914, TB915, TB916, class 25, 25007 of a transaction over ranges among them, a statement's class 28, 28T02 and the 28000 of SET SESSION AUTHORIZATION, of SQLCODE -104 (Turborel's RULES.md D3720), and 53100 of a statement are each given whole as the server sent it, never as class 08, by the low-level client and the standard API alike; the connection is kept, the transaction active as the Error's flag says, and the statement never sent again (P-ERRN-13 to P-ERRN-18). */
 test("the server's failures that keep the connection", async () => {
   const sent: string[] = [];
   const s = await server(async (peer) => {

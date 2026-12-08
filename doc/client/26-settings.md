@@ -68,15 +68,18 @@ binding SCRAM as `bindingFor` says: `channelBinding` where named, else
 compression, and the attribute `application` if `applicationName` is
 set, naming `database` and `role` where set, and `range` as the
 attribute of that name. Every Hello asks for the capability `range`,
-whether or not the settings name a range, as a compute node or follower
-whose range keeps bounds refuses one that does not with 08T04
-(Turborel's RULES.md D3610, D3619). A refusal of 08T03, from a node of
+whether or not the settings name a range (Turborel's RULES.md D3610,
+D3619). On a compute node or follower of a cluster a connection naming
+no database is of the node's default range, and each range is a
+database named `RANGE_` and its number, so `database` may name one, as
+`RANGE_1`. A refusal of 08T03, from a node of
 a cluster that does not write the range named, is followed at once to
 the node its detail names, `host:port` or `[address]:port`, its
 certificate verified for that host, as far as three times in a row,
 then the next host; one naming no node, or a fourth, is a refusal like
-any other. A refusal of 08T04 is passed for the next host, and never
-made again in a later round. A server whose role is not
+any other. A refusal of 08T05, from a node of several ranges with no
+default range where the connection names no range and no database, is
+passed for the next host as any refusal is. A server whose role is not
 `target` is left. A refusal of SQLSTATE 08T01, the database held
 REFUSED, is given at once, and no next host is tried. A server that
 refuses with TBS01, its database's store taken by a newer opener, or
@@ -105,7 +108,7 @@ INFORMATION_SCHEMA.REPLICAS. `modeConfig` gives the TLS of a mode.
 | 28000 | -919 | A password over plain TCP; channel binding required that cannot be; no server kept, the last refusing the user |
 | 08T01 | -919 | The database held REFUSED, never retried, no next host tried |
 | 08T03 | -919 | Sent on three times in a row, or to no node it names, as of one server tried |
-| 08T04 | -919 | A server whose range keeps bounds, where `range` was not asked, as of one server tried |
+| 08T05 | -919 | A node of several ranges with no default range, the connection naming no range and no database, as of one server tried; its message names the ranges |
 | 08006 | -919 | A server not reached, or not in time; a TLS handshake that failed; no authority trusted for `verify-ca` or `verify-full`; a certificate named without its key, or a file that cannot be read |
 
 Of one server tried, its own failure is given.

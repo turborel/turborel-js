@@ -124,7 +124,13 @@ as only an operator ends that wait.
 does not write it refuses with 08T03 and the address of the node that
 does, which is tried at once, as far as three times in a row, before
 the next host (Turborel's RULES.md D3610). A server that is no node of
-a cluster refuses it with 08004. TURBOREL_RANGE sets it too.
+a cluster refuses it with 08004. TURBOREL_RANGE sets it too. On a
+compute node or follower a connection naming no database is of the
+node's default range, and each range is a database named `RANGE_` and
+its number, so `turborel://app@follower1:7422/RANGE_1` names range 1.
+A node of several ranges with no default range refuses a connection
+naming neither with 08T05, its message naming the ranges it serves,
+and the next host is tried (Turborel's RULES.md D3619).
 
 `target=read-write` keeps a server that takes changes: a server alone,
 or its group's primary. `target=read-only` keeps a replica that follows

@@ -57,7 +57,7 @@ export const DATABASE = 'database';
 export const ROLE = 'role';
 /** A query's cursor opened scrollable, tag 23 on Execute, and moved by a Fetch's orientation, tag 24. */
 export const SCROLL = 'scroll';
-/** Hello's attribute `range` names a cluster's range, a node that does not write it refusing with 08T03; the client reads a range's bounds (Turborel's RULES.md D3610, D3619). */
+/** Hello's attribute `range` names a cluster's range, a node that does not write it refusing with 08T03; the client reads a range's bounds, and asks for it in every Hello (Turborel's RULES.md D3610, D3619). */
 export const RANGE = 'range';
 
 /** Every capability of version 1, in the order Ready grants them. */

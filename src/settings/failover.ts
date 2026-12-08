@@ -41,8 +41,6 @@ const REFUSED_CLASS = '28';
 const NOT_RETRIED = '08T01';
 /** SQLSTATE 08T02: a login refused while the database is opened again in place, or a replica's made anew awaits its group's state; it passes once open. */
 const REOPENING = '08T02';
-/** SQLSTATE 08T04: refused as the client did not ask for `range`, not to be made again. */
-const RANGE_NOT_ASKED = '08T04';
 /** Each wait before a round made again is twice the one before. */
 const DOUBLED = 2;
 /** The least wait before a round made again: a millisecond. */
@@ -263,11 +261,9 @@ export async function connectBy(settings: Settings): Promise<Connection> {
   // A fine clock: a round measured coarsely as 0 would make every wait 0.
   const began = performance.now();
   let wait = 0;
-  // Each place that refused with 08T04, not made again in a later round.
-  const refused = new Map<string, TurborelError>();
   for (;;) {
     const round = performance.now();
-    const kept = await roundOf(settings, refused);
+    const kept = await roundOf(settings);
     if (!Array.isArray(kept)) return kept;
     wait = pause(wait, performance.now() - round);
     if (!again(kept, performance.now() - began, wait, settings.connectTimeout)) throw noneKept(kept);
@@ -278,24 +274,14 @@ export async function connectBy(settings: Settings): Promise<Connection> {
 /** The TLS of the settings' mode, made once a TCP host needs it. */
 type TlsFor = (host: Host) => TlsConfig | undefined;
 
-/** What a round keeps: each place refused with 08T04, and the TLS for a host. */
-interface Round {
-  readonly refused: Map<string, TurborelError>;
-  readonly tlsFor: TlsFor;
-}
-
 /**
  * One round of the hosts, in the order the settings say.
  *
  * @param settings - the settings
- * @param refused - each place that refused with 08T04, passed
  * @returns a connection kept, or each failure in turn
  * @throws {@link TurborelError} 08T01, not to be retried, or a failure of the settings' TLS
  */
-async function roundOf(
-  settings: Settings,
-  refused: Map<string, TurborelError>,
-): Promise<Connection | [string, TurborelError][]> {
+async function roundOf(settings: Settings): Promise<Connection | [string, TurborelError][]> {
   const hosts = [...settings.hosts];
   if (settings.loadBalance === 'random') shuffle(hosts, seed());
   // A Unix socket or a named pipe uses no TLS, so TLS is made for a TCP host alone.
@@ -305,7 +291,7 @@ async function roundOf(
   const tried: [string, TurborelError][] = [];
   for (const host of hosts) {
     for (const [at, target] of await targets(host, tlsFor(host), settings.tls.serverName)) {
-      const kept = await reach(settings, host, target, { refused, tlsFor });
+      const kept = await reach(settings, host, target, tlsFor);
       if (!(kept instanceof TurborelError)) return kept;
       tried.push([at, kept]);
     }
@@ -315,13 +301,13 @@ async function roundOf(
 
 /**
  * A connection to `target`, or why none was made: a server passed as
- * gone or as refusing with 08T04, or the attempt's failure, an 08T03
+ * gone, or the attempt's failure, an 08T03
  * followed to the node it names (Turborel's RULES.md D3610).
  *
  * @param settings - the settings
  * @param host - the host
  * @param target - where it is reached, or why it cannot be
- * @param round - each place refused with 08T04, and the TLS for a host
+ * @param tlsFor - the TLS for a host
  * @returns the connection, or the failure
  * @throws {@link TurborelError} 08T01, not to be retried
  */
@@ -329,18 +315,18 @@ async function reach(
   settings: Settings,
   host: Host,
   target: Target | TurborelError,
-  round: Round,
+  tlsFor: TlsFor,
 ): Promise<Connection | TurborelError> {
   if (target instanceof TurborelError) return target;
-  const passed = settings.gone.get(placeOf(target)) ?? round.refused.get(placeOf(target));
+  const passed = settings.gone.get(placeOf(target));
   if (passed !== undefined) return passed;
-  let failure = await tryAt(settings, host, target, round.refused);
+  let failure = await tryAt(settings, host, target);
   for (let sends = 0; sends < SENDS && failure instanceof TurborelError; sends += 1) {
     const next = sentOn(failure);
     if (next === undefined) return failure;
     // The node's certificate is verified for the host its address names.
-    for (const [, sent] of await targets(next, round.tlsFor(next), undefined)) {
-      failure = sent instanceof TurborelError ? sent : await tryAt(settings, next, sent, round.refused);
+    for (const [, sent] of await targets(next, tlsFor(next), undefined)) {
+      failure = sent instanceof TurborelError ? sent : await tryAt(settings, next, sent);
       if (!(failure instanceof TurborelError)) return failure;
     }
   }
@@ -348,28 +334,21 @@ async function reach(
 }
 
 /**
- * One attempt at `target`, its server noted as gone or as refusing with 08T04.
+ * One attempt at `target`, its server noted as gone if it serves nothing.
  *
  * @param settings - the settings
  * @param host - the host
  * @param target - where it is reached
- * @param refused - each place refused with 08T04
  * @returns the connection, or the failure
  * @throws {@link TurborelError} 08T01, not to be retried, here or at the next host
  */
-async function tryAt(
-  settings: Settings,
-  host: Host,
-  target: Target,
-  refused: Map<string, TurborelError>,
-): Promise<Connection | TurborelError> {
+async function tryAt(settings: Settings, host: Host, target: Target): Promise<Connection | TurborelError> {
   try {
     return goneAs(await attempt(settings, host, target), settings, target);
   } catch (e) {
     if (e instanceof TurborelError && e.sqlstate === NOT_RETRIED) throw e;
     const failure = e instanceof TurborelError ? e : connectionFailure(String(e), e);
     if (servesNothing(failure)) settings.gone.set(placeOf(target), failure);
-    if (failure.sqlstate === RANGE_NOT_ASKED) refused.set(placeOf(target), failure);
     return failure;
   }
 }

@@ -22,7 +22,7 @@ Appendix A, SQLSTATE and SQLCODE, lists every one the server sends.
 | 22 | Data exception | A failure of a value, the server's, or the driver's for a value the protocol cannot carry |
 | 23 | Integrity constraint violation | A statement's failure, its diagnostics naming the constraint |
 | 24 | Invalid cursor state | A cursor opened again, or fetched or closed when not open |
-| 25 | Invalid transaction state | A statement refused in the transaction's state, as 25006 of a change in a read-only one; the connection kept, the transaction active as the failure's `active` says |
+| 25 | Invalid transaction state | A statement refused in the transaction's state, as 25006 of a change in a read-only one, or 25007 of a transaction over ranges whose branch on another range would change both definitions and rows; the connection kept, the transaction active as the failure's `active` says |
 | 26 | Invalid SQL statement name | A prepared statement deallocated, or never prepared |
 | 28 | Invalid authorization specification | Credentials refused, of SQLCODE -919, which lose the connection: as it is made, as its user changes, or of a user dropped while its session is open (turborel#121). A statement's class 28 has another SQLCODE and keeps the connection, as 28T02 and the 28000 of SET SESSION AUTHORIZATION (Turborel's RULES.md D3720) |
 | 40 | Transaction rollback | The transaction rolled back, as 40001 of a serialization failure or 40002 of a commit that failed: it is no longer active, the connection is kept, and the driver never runs it again on its own. A `TurborelError` like any other, its class telling it, the driver having one error type |
@@ -72,7 +72,7 @@ going on, its `active` saying whether its transaction is still active.
 | 08T01 | -919 | The connection refused while the database is held REFUSED: not to be retried, here or at another host |
 | 08T02 | -919 | A login refused while the database is opened again in place, as a replica's node starting, deposed or taking over, or while a replica's database made anew, or whose log was lost, awaits its group's state: it passes once the database is open or the state is installed, and connecting by settings tries again within the connect timeout |
 | 08T03 | -919 | A connection sent on, as the node of a cluster that took it does not write the range it names: the detail is the host and port of the node that does, which connecting by settings tries next, as far as three times in a row (Turborel's RULES.md D3610) *(extension)* |
-| 08T04 | -919 | Refused, not to be retried, as the range of a cluster keeps bounds and the client did not ask for `range`; every Hello of the driver asks for it, and connecting by settings passes the server for the next host (Turborel's RULES.md D3619) *(extension)* |
+| 08T05 | -919 | Refused, as the node of a cluster that took the connection serves several ranges and has no default range, CLUSTER.DEFAULT_RANGE, and the connection names no range and no database; the message names the ranges the node serves. Connecting by settings tries the next host, as for any refusal; a connection names a range, or a database such as `RANGE_1` (Turborel's RULES.md D3619) *(extension)* |
 | 0P000 | -104 | A role named at login, at ChangeUser or by Reset that is not granted; the connection closes |
 | TB920 | -920 | The statement was cancelled |
 | TBD01 | -910 | A debugger's request its target's state does not allow, as a resume of a target not paused; the session goes on *(extension)* |

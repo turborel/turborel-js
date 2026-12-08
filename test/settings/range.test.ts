@@ -2,7 +2,7 @@
  * Tests of a cluster's ranges as connecting by settings meets them,
  * against scripted servers on loopback: the capability `range` asked by
  * every Hello, the setting `range` sent as Hello's attribute, a refusal
- * of 08T03 followed to the node it names, and one of 08T04 passed
+ * of 08T03 followed to the node it names, and one of 08T05 passed
  * (Turborel's RULES.md D3610, D3619; RULES.md R-TEST-1).
  */
 
@@ -164,9 +164,26 @@ test('08T03 is followed, three times at most', async () => {
   await assert.rejects(settings(uriOf(bare)).connect(), isFailure(-919, '08T03'), 'the one server its refusal');
 });
 
-/** Verifies: [CLIENT Several servers] 08T04, the capability `range` not asked, is given as the server told it, passed for the next host, and never made again in a later round (C-HOSTS-15). */
-test('08T04 is passed and not made again', async () => {
+/** Verifies: [CLIENT Several servers] 08T05, a node of several ranges with no default range and a connection naming no range and no database, passes to the next host as any refusal does, and is given as the server told it, its message naming the ranges, where it is the last; 08T04, which no server sends any longer, is a refusal like any other, made again in a later round (C-HOSTS-15; Turborel's RULES.md D3619). */
+test('08T05 passes to the next host', async () => {
   const taken: string[] = [];
+  const several = new TurborelError(-919, '08T05', 'the node serves ranges 1, 2 and 3 and has no default range');
+  const noDefault = await listen((socket) => {
+    taken.push('08T05');
+    refuse(socket, several);
+  });
+  const next = await listen((socket) => {
+    taken.push('next');
+    serve(socket);
+  });
+  (await settings(uriOf(noDefault, next)).connect()).destroy();
+  assert.deepEqual(taken, ['08T05', 'next']);
+  await assert.rejects(
+    settings(uriOf(noDefault)).connect(),
+    (e: unknown) => e instanceof TurborelError && e.sqlstate === '08T05' && e.message === several.message,
+    'given as told',
+  );
+  taken.length = 0;
   const old = await listen((socket) => {
     taken.push('08T04');
     refuse(socket, refusal('08T04'));
@@ -177,8 +194,7 @@ test('08T04 is passed and not made again', async () => {
     else serve(socket);
   });
   (await settings(`${uriOf(old, reopening)}&connect_timeout=5`).connect()).destroy();
-  assert.deepEqual(taken, ['08T04', '08T02', '08T02'], 'a second round, the 08T04 server passed');
-  await assert.rejects(settings(uriOf(old)).connect(), isFailure(-919, '08T04'), 'given as told');
+  assert.deepEqual(taken, ['08T04', '08T02', '08T04', '08T02'], 'tried again in the second round');
 });
 
 /** Verifies: [CLIENT Several servers] the node an 08T03 names is reached over the settings' TLS, its certificate verified for the host its address names, not the settings' `server_name` (C-HOSTS-14). */
