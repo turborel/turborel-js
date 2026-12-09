@@ -144,18 +144,38 @@ export class Client {
           'the statement was cancelled before it was sent',
         );
       }
+      // A Cancel names the session, not the statement, so one that arrives
+      // late would cancel the next. The turn ends only once the server took
+      // it, and a Cancel not known to be taken loses the connection.
+      let cancelling: Promise<boolean> | undefined;
       const cancel = (): void => {
-        void Canceller.of(this.connection)
+        cancelling = Canceller.of(this.connection)
           ?.cancel()
-          .catch(() => undefined);
+          .then(
+            () => true,
+            () => false,
+          );
       };
       signal?.addEventListener('abort', cancel, { once: true });
       try {
         return await work();
       } finally {
         signal?.removeEventListener('abort', cancel);
+        await this.#cancelTaken(cancelling);
       }
     });
+  }
+
+  /**
+   * Waits for a Cancel sent in a turn to be taken by the server, so it can
+   * cancel only the statement it was sent for, or one already ended; one
+   * the server is not known to have taken loses the connection, never to
+   * be used for another statement.
+   *
+   * @param cancelling - the Cancel under way, if one was sent: whether the server took it
+   */
+  async #cancelTaken(cancelling: Promise<boolean> | undefined): Promise<void> {
+    if ((await cancelling) === false) this.connection.destroy();
   }
 
   /**

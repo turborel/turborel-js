@@ -75,7 +75,13 @@ and gives its locator to pass as a parameter.
 An `AbortSignal` given as `signal` cancels its statement as it aborts:
 the statement fails with SQLCODE -920 and SQLSTATE TB920, and the
 connection goes on; one aborted before the statement is sent fails with
-the same codes, and nothing is sent.
+the same codes, and nothing is sent. A cancel names the session, not
+the statement, so one that arrives after the statement ended would
+cancel the next. The operation ends, and the connection takes the next,
+only once the server has taken the cancel; one the server is not known
+to have taken, as one not sent in time, loses the connection, which
+then runs no other statement. A pool's connection lost so is not taken
+back.
 
 A client runs one operation at a time, in the order asked, so concurrent
 calls of one client wait their turn. `close`, or `await using`, ends the

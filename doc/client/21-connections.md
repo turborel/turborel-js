@@ -124,6 +124,11 @@ nothing; the server rolls back a transaction open on a connection
 dropped so. `Canceller.cancel`
 sends the session's cancel key over a connection of its own, giving up
 after 10 seconds unless told; the statement fails with SQLCODE -920.
+The cancel names the session, not the statement: one that arrives
+after the statement ended cancels whatever the session runs then. A
+program that cancels this way sends its next statement only once
+`cancel` has settled, and gives the connection up if it failed, as the
+standard API does.
 The cancel key is never shown by a connection's or a canceller's
 display form.
 

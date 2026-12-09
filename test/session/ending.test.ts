@@ -345,3 +345,50 @@ test('a signal interrupts no wait', { skip: process.platform === 'win32' && 'POS
   }
   assert.ok(signals.length >= 3, 'signals raised during the waits');
 });
+
+/** Verifies: [PROTOCOL Cancel 'Z'] a Cancel names the session, not the statement, so the standard API's turn of a statement whose signal aborted ends only once the server took its Cancel: a Cancel that arrives late, the statement ended, never meets the next; a Cancel the server is not known to have taken loses the connection, which runs no other statement. */
+test('a late Cancel never meets the next statement', async () => {
+  const log: string[] = [];
+  const s = await server(async (peer) => {
+    if ((peer as Peer & { cancel?: Uint8Array }).cancel !== undefined) {
+      log.push('cancel arrived');
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      log.push('cancel taken');
+      peer.end();
+      return;
+    }
+    for (;;) {
+      const frame = await peer.frame();
+      if (frame.kind !== REQUEST.QUERY) {
+        peer.end();
+        return;
+      }
+      const sql = new Reader(frame.body, 'request').string();
+      log.push(`query ${sql}`);
+      if (sql === 'SLOW') await new Promise((resolve) => setTimeout(resolve, 30));
+      peer.complete();
+    }
+  });
+  const client = new Client(await connectTo(s.target, 'ann', new Trust()));
+  const done = await client.query('SLOW', [], { signal: AbortSignal.timeout(5) });
+  assert.equal(done.completion?.sqlstate, '00000', 'the statement ended before its Cancel took effect');
+  await client.query('NEXT');
+  assert.deepEqual(
+    log,
+    ['query SLOW', 'cancel arrived', 'cancel taken', 'query NEXT'],
+    'the next statement after the Cancel was taken',
+  );
+  log.length = 0;
+  const cancel = Object.getOwnPropertyDescriptor(Canceller.prototype, 'cancel');
+  // A Cancel that cannot be sent, or whose server does not close in time.
+  Canceller.prototype.cancel = () => Promise.reject(new TurborelError(-919, '08006', 'cannot cancel'));
+  try {
+    await client.query('SLOW', [], { signal: AbortSignal.timeout(5) });
+  } finally {
+    if (cancel !== undefined) Object.defineProperty(Canceller.prototype, 'cancel', cancel);
+  }
+  assert.equal(client.connection.isLost, true, 'a Cancel not known to be taken loses the connection');
+  await assert.rejects(client.query('NEXT'));
+  assert.deepEqual(log, ['query SLOW'], 'nothing more sent');
+  await assert.rejects(client.close(), isConnectionFailure, 'its connection lost');
+});
