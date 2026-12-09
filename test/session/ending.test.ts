@@ -346,7 +346,7 @@ test('a signal interrupts no wait', { skip: process.platform === 'win32' && 'POS
   assert.ok(signals.length >= 3, 'signals raised during the waits');
 });
 
-/** Verifies: [PROTOCOL Cancel 'Z'] a Cancel names the session, not the statement, so the standard API's turn of a statement whose signal aborted ends only once the server took its Cancel: a Cancel that arrives late, the statement ended, never meets the next; a Cancel the server is not known to have taken loses the connection, which runs no other statement. */
+/** Verifies: [PROTOCOL Cancel 'Z'] a Cancel names the session, not the statement, so the standard API's turn of a statement whose signal aborted ends only once the server took its Cancel: a Cancel that arrives late, the statement ended, never meets the next; a Cancel the server is not known to have taken loses the connection, which runs no other statement. (C-RUN-11). */
 test('a late Cancel never meets the next statement', async () => {
   const log: string[] = [];
   const s = await server(async (peer) => {

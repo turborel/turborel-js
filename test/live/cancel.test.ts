@@ -26,7 +26,7 @@ type Run = (options: { signal?: AbortSignal }) => Promise<unknown>;
 /** A statement that reads for a while: each row of a table against each. */
 const WORK = 'SELECT COUNT(*) FROM LOAD A, LOAD B';
 
-/** Verifies: [PROTOCOL Cancel 'Z'] on a pool of two, callers cancelled within 3 ms at random beside callers with no signal: no statement of a caller with no signal ever fails -920, a late Cancel never meeting it. */
+/** Verifies: [PROTOCOL Cancel 'Z'] on a pool of two, callers cancelled within 3 ms at random beside callers with no signal: no statement of a caller with no signal ever fails -920, a late Cancel never meeting it (C-RUN-11). */
 test('a late Cancel never fails another caller', async (t) => {
   if (live(t) === undefined) return;
   {
